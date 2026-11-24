@@ -163,3 +163,47 @@ test('navigating a lazy workspace opened without archiveBytes does not export or
     container.remove();
   }
 });
+
+test('a link to another file in the archive opens it, a picture or any other kind, and keeps the browser from following it', async () => {
+  const { MdzPackagerCore } = await import('@mdzip/core-js');
+  // A one-pixel PNG, and bytes that stand for a PDF.
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  const PDF = new TextEncoder().encode('%PDF-1.4\n%\xff\n');
+  const { blob } = await MdzPackagerCore.buildArchive([
+    { path: 'index.md', text: '# Reel\n\n<a href="maps/places.png"><img src="maps/places.png" alt="Map"></a>\n\n[the report](docs/report.pdf)\n\n[missing](maps/nothing.png)\n' },
+    { path: 'maps/places.png', data: PNG },
+    { path: 'docs/report.pdf', data: PDF }
+  ], 'Reel', { title: 'Reel', entryPoint: 'index.md', createIndex: false, mapFiles: false, filters: ['**/*'] });
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const view = new MdzipWorkspaceView(container, { controls: 'standalone-editor', initialLayout: 'preview', initialColorScheme: 'light' });
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    await view.open(new Uint8Array(await blob.arrayBuffer()), { mode: 'editable', fileName: 'reel.mdz' });
+    await wait(50);
+    const preview = () => container.querySelector('[data-ref="preview-content"]');
+    const linkTo = (href) => [...preview().querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === href);
+    const click = (element) => element.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    // The picture inside the link is what gets clicked.
+    assert.equal(click(linkTo('maps/places.png').querySelector('img')), false, 'not left to the browser');
+    await wait(50);
+    assert.equal(view.getCurrentPath(), 'maps/places.png', 'the picture opens');
+
+    await view.openPath('index.md');
+    await wait(50);
+    assert.equal(click(linkTo('docs/report.pdf')), false);
+    await wait(50);
+    assert.equal(view.getCurrentPath(), 'docs/report.pdf', 'any kind of file opens');
+
+    await view.openPath('index.md');
+    await wait(50);
+    // Not in the archive: as before, untouched without a host handler.
+    assert.equal(click(linkTo('maps/nothing.png')), true);
+    await wait(50);
+    assert.equal(view.getCurrentPath(), 'index.md');
+  } finally {
+    view.destroy();
+    container.remove();
+  }
+});

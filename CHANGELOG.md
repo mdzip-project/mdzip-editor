@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **A link to a picture or another file in the archive opens it.** Clicking a link to a file in the `.mdz` that isn't a Markdown document, such as `<a href="maps/places.png"><img …></a>` around a picture, did nothing: the link was left to the browser, which looked for the file next to the page hosting the editor. It now opens the file as a click in the contents pane does: a picture at full size, any other file as its card. New `resolveMdzipArchiveLinkEntry()` finds the entry a link points to, of any kind.
+
 ## [2.6.0] - 2026-11-23
 
 ### Added

@@ -122,6 +122,7 @@ import {
   isMdzipExternalLink,
   isMdzipWorkspaceRelativeLink,
   parseMdzipLink,
+  resolveMdzipArchiveLinkEntry,
   renderMdzipPreviewHtml,
   type MdzipLinkKind,
   type MdzipParsedLink,
@@ -7265,6 +7266,21 @@ export class MdzipWorkspaceView {
         const hashIndex = href.indexOf('#');
         const fragment = hashIndex >= 0 ? href.slice(hashIndex + 1) : '';
         void this.openPathAndScrollToAnchor(parsed.targetPath, fragment);
+        return;
+      }
+      // Another file in the archive (a picture, a PDF): open it, as a click in
+      // the contents pane does, so a linked picture shows at full size. Left to
+      // the browser, the link would resolve against the page hosting the
+      // editor, not the archive.
+      let entry: { path: string } | null = null;
+      try {
+        entry = resolveMdzipArchiveLinkEntry(href, snapshot.currentPath, snapshot.content.paths);
+      } catch {
+        // Malformed percent-encoding: not a file in the archive.
+      }
+      if (entry) {
+        event.preventDefault();
+        void this.openPathOnly(entry.path);
         return;
       }
       if (this.options.onUnresolvedLinkClick && isMdzipWorkspaceRelativeLink(href)) {

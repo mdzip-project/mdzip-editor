@@ -211,6 +211,21 @@ export function resolveMdzipArchiveLinkTarget(
   currentPath: string,
   entries: readonly ArchiveEntry[]
 ): string | null {
+  const target = resolveMdzipArchiveLinkEntry(href, currentPath, entries);
+  return target?.isMarkdown ? target.path : null;
+}
+
+/**
+ * The archive entry a relative link points to, of any kind (a picture, a PDF,
+ * a Markdown document), or null when it points outside the archive or to
+ * nothing in it. {@link resolveMdzipArchiveLinkTarget} is the same for
+ * Markdown documents only.
+ */
+export function resolveMdzipArchiveLinkEntry(
+  href: string,
+  currentPath: string,
+  entries: readonly ArchiveEntry[]
+): ArchiveEntry | null {
   if (!isMdzipWorkspaceRelativeLink(href)) {
     return null;
   }
@@ -232,8 +247,7 @@ export function resolveMdzipArchiveLinkTarget(
   }
 
   // Case-sensitive after NFC (spec 1.2.0 §5.4.1).
-  const target = entries.find((entry) => samePath(entry.path, candidate));
-  return target?.isMarkdown ? target.path : null;
+  return entries.find((entry) => samePath(entry.path, candidate)) ?? null;
 }
 
 export function highlightMdzipMarkdownSource(source: string): string {
