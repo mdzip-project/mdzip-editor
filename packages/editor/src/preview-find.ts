@@ -16,6 +16,11 @@ export const FIND_SKIP_SELECTOR = [
   'svg',
   'button',
   '.mdzip-drawio-placeholder',
+  // A player's fallback text (shown only where video can't play at all), and
+  // the editor's card for a video it can't play.
+  'video',
+  '.mdzip-video-frame-card',
+  '.mdzip-video-bar',
   // A Mermaid diagram's source, before and instead of the drawing.
   'code.language-mermaid'
 ].join(',');

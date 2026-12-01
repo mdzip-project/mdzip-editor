@@ -59,6 +59,7 @@ import type {
   MdzipAssetsProgress,
   MdzipFileAction,
   MdzipFileActionTarget,
+  MdzipOutsideVideo,
   MdzipFileCardHelp,
   MdzipExtractedFile,
   MdzipExtractRequest,
@@ -206,6 +207,8 @@ export const MdzipWorkspace = defineComponent({
     fileNote: Function as PropType<(file: MdzipFileActionTarget) => string | null>,
     /** A help link at the bottom of that card (see the view option). Read when the view is created. */
     fileCardHelp: Object as PropType<MdzipFileCardHelp>,
+    /** Finds a video outside the archive, played once the reader allows it (see the view option). Whether there is one is read when the view is created. */
+    resolveOutsideVideo: Function as PropType<(path: string, snapshot: MdzipWorkspaceSnapshot) => Promise<MdzipOutsideVideo | null>>,
     navigationMode: {
       type: String as PropType<MdzipNavigationMode>,
       default: 'editor'
@@ -450,6 +453,9 @@ export const MdzipWorkspace = defineComponent({
         eagerImages: props.eagerImages,
         hostFileActions: props.hostFileActions,
         fileNote: props.fileNote ? (file: MdzipFileActionTarget) => props.fileNote?.(file) ?? null : undefined,
+        resolveOutsideVideo: props.resolveOutsideVideo
+          ? (path: string, snapshot: MdzipWorkspaceSnapshot) => props.resolveOutsideVideo?.(path, snapshot) ?? Promise.resolve(null)
+          : undefined,
         fileCardHelp: props.fileCardHelp,
         navigationMode: props.navigationMode,
         navigationButtonActive: props.navigationButtonActive,

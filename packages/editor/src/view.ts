@@ -122,6 +122,7 @@ import {
   isMdzipExternalLink,
   isMdzipWorkspaceRelativeLink,
   parseMdzipLink,
+  mdzipOutsideArchivePath,
   resolveMdzipArchiveLinkEntry,
   renderMdzipPreviewHtml,
   type MdzipLinkKind,
@@ -148,7 +149,19 @@ import {
   setFindHighlights,
   type FindText
 } from './preview-find.js';
-import { MDZIP_BLOCK_ATTRIBUTE, stripMdzipBlockMarks } from '@mdzip/renderer';
+import { isMdzipVideoPath, MDZIP_BLOCK_ATTRIBUTE, parseMdzipMediaTime, stripMdzipBlockMarks } from '@mdzip/renderer';
+import {
+  holdPreviewMediaSources,
+  mountPreviewVideos,
+  PREVIEW_MEDIA_SOURCE_ATTRIBUTE,
+  PREVIEW_POSTER_SOURCE_ATTRIBUTE,
+  seekPreviewVideo,
+  VIDEO_BAR_CLASS,
+  VIDEO_FRAME_CLASS,
+  type MdzipOutsideVideo,
+  type MdzipPreviewVideoAction
+} from './video-preview.js';
+export type { MdzipOutsideVideo } from './video-preview.js';
 import {
   createMdzipHeadingOutline,
   type MdzipHeadingOutline,
@@ -1168,6 +1181,17 @@ export interface MdzipWorkspaceViewOptions {
    */
   fileCardHelp?: MdzipFileCardHelp;
   /**
+   * Finds a video outside the archive, for hosts that can read files next to
+   * the `.mdz` (a desktop app). `path` is relative to the folder that holds
+   * the `.mdz` (`film.mp4`, `../videos/reel.mp4`), from a `src` or link that
+   * climbs above the archive root (spec §9.4). Return the file's location and
+   * a `load()` that gives a URL the player can stream it from, or null when
+   * there's no such video. The player names the location and calls `load()`
+   * only once the reader allows it (spec §9.6). Without this option, such a
+   * video shows a card saying it's outside the document.
+   */
+  resolveOutsideVideo?: (path: string, snapshot: MdzipWorkspaceSnapshot) => Promise<MdzipOutsideVideo | null>;
+  /**
    * Writes files taken out of the archive (#69), for hosts that can write to
    * disk themselves, such as a desktop app. With it, the contents pane's
    * menu offers **Extract…** for a file, a folder or several selected rows,
@@ -1906,12 +1930,14 @@ const FILE_CARD_CLASS = 'mdzip-file-card';
 const PREVIEW_CHROME_REMOVE_SELECTOR = [
   '.mdzip-code-block-header',
   '.mdzip-chunk-sentinel',
-  '[data-mdzip-image-edit-affordance]'
+  '[data-mdzip-image-edit-affordance]',
+  `.${VIDEO_BAR_CLASS}`,
+  `.${VIDEO_FRAME_CLASS}-card`
 ].join(',');
 // Subtrees left out of a plain-text copy: the chrome above, plus markup whose
 // text isn't document text (a drawn diagram's SVG carries its stylesheet, the
 // draw.io placeholder's explanation is the editor's, not the document's).
-const PLAIN_TEXT_SKIP_SELECTOR = `${PREVIEW_CHROME_REMOVE_SELECTOR},style,script,template,svg,button,.${DRAWIO_PLACEHOLDER_CLASS}`;
+const PLAIN_TEXT_SKIP_SELECTOR = `${PREVIEW_CHROME_REMOVE_SELECTOR},style,script,template,svg,button,video,.${DRAWIO_PLACEHOLDER_CLASS}`;
 
 /**
  * The text of rendered preview markup for a plain-text copy: the document's
@@ -1939,7 +1965,8 @@ const PREVIEW_CHROME_UNWRAP_SELECTOR = [
   '.mdzip-chunk',
   '.mdzip-code-block',
   '.mdzip-code-block-body',
-  '.mdzip-image-slot'
+  '.mdzip-image-slot',
+  `.${VIDEO_FRAME_CLASS}`
 ].join(',');
 
 const imageEditAffordanceEffect = StateEffect.define<{ from: number; to: number } | null>();
@@ -4042,6 +4069,23 @@ export class MdzipWorkspaceView {
           this.firePreviewRendered(snapshot, generation);
           this.fireAssetsHydrated(snapshot, generation);
         }).catch((error) => this.options.onFailed?.(error));
+      } else if (snapshot.currentPathType === 'binary' && this.assetSession && isMdzipVideoPath(snapshot.currentPath)) {
+        this.manifestForm = null;
+        this.mountVideoFilePreview(snapshot, generation);
+      } else if (DRAWIO_PATH_RE.test(snapshot.currentPath)) {
+        // A raw draw.io file opened from the contents pane: in View, the
+        // same card an image of it gets (its XML is no use to a reader).
+        // Edit still shows the XML.
+        this.manifestForm = null;
+        const doc = this.elPreviewContent.ownerDocument;
+        const wrap = doc.createElement('div');
+        wrap.className = 'asset-preview-wrap';
+        const image = doc.createElement('img');
+        wrap.append(image);
+        this.elPreviewContent.replaceChildren(wrap);
+        this.mountDrawioPlaceholder(image, snapshot.currentPath, true);
+        this.firePreviewRendered(snapshot, generation);
+        this.fireAssetsHydrated(snapshot, generation);
       } else if (this.isManifestFormPath(snapshot)) {
         this.mountManifestForm(snapshot);
         this.firePreviewRendered(snapshot, generation);
@@ -4115,8 +4159,10 @@ export class MdzipWorkspaceView {
     // When the preview references archive images, mount the text immediately
     // and hydrate each image progressively (reserving layout space from its
     // sniffed intrinsic size), rather than blocking the whole preview on image
-    // resolution. Other markdown mounts synchronously.
-    if (this.assetSession && /<img\b/i.test(html)) {
+    // resolution. Archive videos go this way too: their sources have to be
+    // held back before the HTML reaches the live document. Other markdown
+    // mounts synchronously.
+    if (this.assetSession && /<(?:img|video)\b/i.test(html)) {
       this.mountProgressivePreview(html, snapshot, context, generation, animateImageHydration);
       return;
     }
@@ -4226,6 +4272,7 @@ export class MdzipWorkspaceView {
         image.setAttribute(PREVIEW_IMAGE_PENDING_ATTRIBUTE, source);
         image.removeAttribute('src');
       }
+      holdPreviewMediaSources(template.content);
     }
     return template.content;
   }
@@ -4391,7 +4438,7 @@ export class MdzipWorkspaceView {
    * (VS Code's "Open in VS Code Editor" opens it in Draw.io Integration). The
    * card keeps the image's source and alt text, so copying restores the image.
    */
-  private mountDrawioPlaceholder(image: HTMLImageElement, path: string): HTMLElement {
+  private mountDrawioPlaceholder(image: HTMLImageElement, path: string, openedFile = false): HTMLElement {
     const doc = this.elPreviewContent.ownerDocument;
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
       const node = doc.createElement(tag);
@@ -4418,13 +4465,24 @@ export class MdzipWorkspaceView {
       el('span', `${DRAWIO_PLACEHOLDER_CLASS}-file`, `draw.io diagram · ${path}`)
     );
     const why = el('span', `${DRAWIO_PLACEHOLDER_CLASS}-text`);
-    why.append(
-      doc.createTextNode('This preview can\'t draw '),
-      el('code', '', '.drawio'),
-      doc.createTextNode(' files yet. To show the diagram here, save it from draw.io as an editable SVG ('),
-      el('code', '', '.drawio.svg'),
-      doc.createTextNode(') and use that file for the image instead. You can still open this file in draw.io to see and edit it.')
-    );
+    if (openedFile) {
+      // The file itself, opened from the contents pane (not an image of it).
+      why.append(
+        doc.createTextNode('This preview can\'t draw '),
+        el('code', '', '.drawio'),
+        doc.createTextNode(' files yet. Open it in draw.io to see and edit the diagram. To show it in a document, save it from draw.io as an editable SVG ('),
+        el('code', '', '.drawio.svg'),
+        doc.createTextNode(') and use that file for the image.')
+      );
+    } else {
+      why.append(
+        doc.createTextNode('This preview can\'t draw '),
+        el('code', '', '.drawio'),
+        doc.createTextNode(' files yet. To show the diagram here, save it from draw.io as an editable SVG ('),
+        el('code', '', '.drawio.svg'),
+        doc.createTextNode(') and use that file for the image instead. You can still open this file in draw.io to see and edit it.')
+      );
+    }
     body.append(why);
 
     const target: MdzipFileActionTarget = { path, isMarkdown: false, isImage: false, isManifest: false, isEntryPoint: false };
@@ -4460,6 +4518,83 @@ export class MdzipWorkspaceView {
     return card;
   }
 
+  /**
+   * Sets up the archive video players under `roots` (see `video-preview.ts`):
+   * each loads as it comes near the viewport (a large one on a click), with
+   * the host's file actions under it.
+   */
+  private mountVideos(
+    roots: readonly HTMLElement[],
+    context: Pick<MdzipMarkdownRenderContext, 'currentPath' | 'signal'>,
+    generation: number,
+    loadNow = false
+  ): void {
+    const session = this.assetSession;
+    if (!session) {
+      return;
+    }
+    const stop = mountPreviewVideos(roots, {
+      scrollRoot: this.elPreviewPane,
+      assetPath: (source) => session.assetPath(source, context.currentPath),
+      assetSize: (path) => session.assetByteSize(path),
+      resolveUrl: (source) => session.resolve(source, context.currentPath),
+      fileActions: (path) => this.videoFileActions(path),
+      outsidePath: (source) => mdzipOutsideArchivePath(source, context.currentPath) ?? undefined,
+      outsideVideo: this.options.resolveOutsideVideo
+        ? (path) => {
+          const snapshot = this.workspace?.snapshot();
+          return snapshot && this.options.resolveOutsideVideo
+            ? this.options.resolveOutsideVideo(path, snapshot)
+            : Promise.resolve(null);
+        }
+        : undefined,
+      isCurrent: () => generation === this.previewGeneration && !context.signal.aborted && !this.destroyed,
+      onFailed: (error) => this.options.onFailed?.(error)
+    }, { loadNow });
+    this.previewHandles.push({ destroy: stop });
+  }
+
+  /**
+   * A video file opened from the contents pane: a player for it, loaded now
+   * (opening it is asking to watch it), with the host's file actions under
+   * it, or the "can't play" card when the browser can't play its format.
+   */
+  private mountVideoFilePreview(snapshot: MdzipWorkspaceSnapshot, generation: number): void {
+    const doc = this.elPreviewContent.ownerDocument;
+    const abort = new AbortController();
+    this.previewAbort = abort;
+    const wrap = doc.createElement('div');
+    wrap.className = 'asset-preview-wrap asset-preview-video';
+    const video = doc.createElement('video');
+    video.controls = true;
+    video.setAttribute('preload', 'metadata');
+    video.setAttribute('aria-label', snapshot.currentPath.split('/').pop() ?? snapshot.currentPath);
+    // The archive path itself, held back from `src` like a document's videos.
+    // Encoded, since it's read as a URL: a `#` or `%` in a file name is literal.
+    video.setAttribute('data-mdzip-pending-src', `/${snapshot.currentPath.split('/').map(encodeURIComponent).join('/')}`);
+    wrap.append(video);
+    this.elPreviewContent.replaceChildren(wrap);
+    this.mountVideos([wrap], { currentPath: snapshot.currentPath, signal: abort.signal }, generation, true);
+    this.firePreviewRendered(snapshot, generation);
+    this.fireAssetsHydrated(snapshot, generation);
+  }
+
+  /** The host's file actions for an archive video, as the preview's buttons under it. */
+  private videoFileActions(path: string): MdzipPreviewVideoAction[] {
+    const target: MdzipFileActionTarget = { path, isMarkdown: false, isImage: false, isManifest: false, isEntryPoint: false };
+    return (this.options.hostFileActions ?? [])
+      .filter((item) => item.appliesTo?.(target) ?? true)
+      .map((item) => {
+        // A label may also be a function of the file in hosts built against
+        // a newer editor; take either.
+        const label = item.label as string | ((file: MdzipFileActionTarget) => string);
+        return {
+          label: typeof label === 'function' ? label(target) : label,
+          run: () => item.run(target)
+        };
+      });
+  }
+
   private collectPendingImages(
     roots: readonly HTMLElement[],
     context: MdzipMarkdownRenderContext,
@@ -4469,6 +4604,7 @@ export class MdzipWorkspaceView {
     if (!this.assetSession) {
       return [];
     }
+    this.mountVideos(roots, context, generation);
     const pending: { image: HTMLImageElement; source: string }[] = [];
     for (const root of roots) {
       for (const image of Array.from(root.querySelectorAll<HTMLImageElement>('img'))) {
@@ -7261,6 +7397,24 @@ export class MdzipWorkspaceView {
         void this.scrollPreviewToAnchor(href.slice(1));
         return;
       }
+      // A link to a video the preview has a player for plays it there, from
+      // the link's time when it has one (`reel.mp4#t=83`, `#t=1:23`).
+      // (Link targets resolve to Markdown documents only; a video is an asset.)
+      // A video outside the archive (`../reel.mp4`) plays once the reader has
+      // allowed it; until then the link scrolls to its player, which names
+      // the file. Checked first: archive paths stop at the root, so the same
+      // link could otherwise match an archive file of that name.
+      const isVideoLink = parsed.kind === 'relative' && isMdzipVideoPath(href);
+      const outsideVideoPath = isVideoLink ? mdzipOutsideArchivePath(href, snapshot.currentPath) : null;
+      const videoPath = isVideoLink && !outsideVideoPath
+        ? this.assetSession?.assetPath(href, snapshot.currentPath)
+        : undefined;
+      if (outsideVideoPath
+        ? seekPreviewVideo(this.elPreviewContent, outsideVideoPath, parseMdzipMediaTime(href), { outside: true })
+        : videoPath && seekPreviewVideo(this.elPreviewContent, videoPath, parseMdzipMediaTime(href))) {
+        event.preventDefault();
+        return;
+      }
       if (parsed.targetPath) {
         event.preventDefault();
         const hashIndex = href.indexOf('#');
@@ -9264,6 +9418,21 @@ export class MdzipWorkspaceView {
     }
     for (const element of Array.from(container.querySelectorAll(PREVIEW_CHROME_UNWRAP_SELECTOR))) {
       element.replaceWith(...Array.from(element.childNodes));
+    }
+    // A video copies with its archive paths, not the preview's blob: URLs.
+    for (const media of Array.from(container.querySelectorAll(`video, source[${PREVIEW_MEDIA_SOURCE_ATTRIBUTE}]`))) {
+      const source = media.getAttribute(PREVIEW_MEDIA_SOURCE_ATTRIBUTE);
+      if (source !== null) {
+        media.setAttribute('src', source);
+        media.removeAttribute(PREVIEW_MEDIA_SOURCE_ATTRIBUTE);
+      }
+      const poster = media.getAttribute(PREVIEW_POSTER_SOURCE_ATTRIBUTE);
+      if (poster !== null) {
+        media.setAttribute('poster', poster);
+        media.removeAttribute(PREVIEW_POSTER_SOURCE_ATTRIBUTE);
+      }
+      // The preview's hover tip (where an outside video is from).
+      media.removeAttribute('data-tooltip');
     }
     for (const image of Array.from(container.querySelectorAll('img'))) {
       const source = image.getAttribute(PREVIEW_IMAGE_SOURCE_ATTRIBUTE);

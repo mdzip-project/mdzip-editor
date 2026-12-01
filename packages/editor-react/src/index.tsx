@@ -46,6 +46,7 @@ import type {
   MdzWorkspaceAsset,
   MdzipFileAction,
   MdzipFileActionTarget,
+  MdzipOutsideVideo,
   MdzipFileCardHelp,
   MdzipExtractedFile,
   MdzipExtractRequest,
@@ -188,6 +189,8 @@ export interface MdzipWorkspaceProps {
   hostFileActions?: readonly MdzipFileAction[];
   /** A line for the card of a file the preview can't show (see the view option). Whether there is one is read when the view is created. */
   fileNote?: (file: MdzipFileActionTarget) => string | null;
+  /** Finds a video outside the archive, played once the reader allows it (see the view option). Whether there is one is read when the view is created. */
+  resolveOutsideVideo?: (path: string, snapshot: MdzipWorkspaceSnapshot) => Promise<MdzipOutsideVideo | null>;
   /** A help link at the bottom of that card (see the view option). Read when the view is created. */
   fileCardHelp?: MdzipFileCardHelp;
   navigationMode?: MdzipNavigationMode;
@@ -365,6 +368,7 @@ function MdzipWorkspace({
   eagerImages,
   hostFileActions,
   fileNote,
+  resolveOutsideVideo,
   fileCardHelp,
   navigationMode,
   navigationButtonActive,
@@ -496,6 +500,8 @@ function MdzipWorkspace({
   hostFileActionsRef.current = hostFileActions;
   const fileNoteRef = useRef(fileNote);
   fileNoteRef.current = fileNote;
+  const resolveOutsideVideoRef = useRef(resolveOutsideVideo);
+  resolveOutsideVideoRef.current = resolveOutsideVideo;
   const fileCardHelpRef = useRef(fileCardHelp);
   fileCardHelpRef.current = fileCardHelp;
 
@@ -578,6 +584,9 @@ function MdzipWorkspace({
       eagerImages,
       hostFileActions: hostFileActionsRef.current,
       fileNote: fileNoteRef.current ? (file) => fileNoteRef.current?.(file) ?? null : undefined,
+      resolveOutsideVideo: resolveOutsideVideoRef.current
+        ? (path, snapshot) => resolveOutsideVideoRef.current?.(path, snapshot) ?? Promise.resolve(null)
+        : undefined,
       fileCardHelp: fileCardHelpRef.current,
       navigationMode,
       navigationButtonActive,

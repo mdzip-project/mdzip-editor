@@ -2036,6 +2036,107 @@ export const WORKSPACE_CSS = `
   outline-offset: 1px;
 }
 
+/* A video player (an image reference to a video file, or a raw <video>), with
+   the host's file actions in a bar under it. */
+.mdzip-root .preview-content .mdzip-video-frame {
+  display: block;
+  max-width: 100%;
+  margin: 0.75em 0;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #000;
+}
+
+/* Not loaded yet (a large file waiting for its Load button): keep a 16:9 box,
+   showing the poster if it has one; a click on it loads and plays the video. */
+.mdzip-root .preview-content .mdzip-video-frame-waiting video {
+  width: 40em;
+  aspect-ratio: 16 / 9;
+  cursor: pointer;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame-unplayable video {
+  display: none;
+}
+
+.mdzip-root .preview-content .mdzip-video-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.4em;
+  font-size: 0.92em;
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-status {
+  color: var(--mdzip-muted-foreground-color);
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-status:empty {
+  display: none;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  max-width: 40em;
+  padding: 0.85em 1em;
+  border: 1px dashed var(--mdzip-border-color);
+  border-radius: 6px;
+  background: var(--mdzip-code-background-color);
+  color: var(--mdzip-editor-foreground-color);
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame-file {
+  color: var(--mdzip-muted-foreground-color);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame-text {
+  margin-top: 0.25em;
+}
+
+.mdzip-root .preview-content .mdzip-video-frame-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.5em;
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-action {
+  font: inherit;
+  font-size: 0.95em;
+  padding: 0.3em 0.85em;
+  border: 1px solid var(--mdzip-border-color);
+  border-radius: 4px;
+  background: var(--mdzip-editor-background-color);
+  color: var(--mdzip-editor-foreground-color);
+  cursor: pointer;
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-action:hover {
+  background: var(--mdzip-control-hover-background-color);
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.mdzip-root .preview-content .mdzip-video-bar-action:focus-visible {
+  outline: 2px solid var(--mdzip-focus-outline-color);
+  outline-offset: 1px;
+}
+
 /* Progressive image hydration. Each archive image mounts inside a collapsed
    slot so the text stays compact and immediately readable; when the image
    resolves, the slot eases open (0fr -> 1fr) to the height reserved from its
@@ -2386,6 +2487,15 @@ export const WORKSPACE_CSS = `
   justify-content: center;
   align-items: flex-start;
   min-height: 240px;
+}
+
+.mdzip-root .asset-preview-video .mdzip-video-frame {
+  margin: 0;
+  max-width: min(100%, 1200px);
+}
+
+.mdzip-root .asset-preview-video video {
+  max-height: calc(100vh - 180px);
 }
 
 .mdzip-root .asset-preview-image {

@@ -223,3 +223,23 @@ test('copying a selection across the card copies the image it stands for, not th
     cleanup();
   }
 });
+
+test('opening a .drawio file in View shows the card, with the file actions, instead of its XML', async () => {
+  const runs = [];
+  const { view, preview, cleanup } = await openPreview('# Diagrams\n', {
+    hostFileActions: [{ id: 'open', label: 'Open in VS Code Editor', run: (file) => { runs.push(file.path); } }]
+  });
+  try {
+    assert.equal(await view.openPath('diagrams/old.dio'), true);
+    await waitFor(() => assert.ok(preview.querySelector('.mdzip-drawio-placeholder')));
+    const card = preview.querySelector('.mdzip-drawio-placeholder');
+    assert.equal(card.querySelector('.mdzip-drawio-placeholder-title').textContent, 'old.dio');
+    assert.equal(card.querySelector('.mdzip-drawio-placeholder-file').textContent, 'draw.io diagram · diagrams/old.dio');
+    assert.match(card.textContent, /Open it in draw\.io to see and edit the diagram/);
+    assert.doesNotMatch(preview.textContent, /mxfile|mxGraphModel/, 'no XML in View');
+    card.querySelector('.mdzip-drawio-placeholder-action').click();
+    await waitFor(() => assert.deepEqual(runs, ['diagrams/old.dio']));
+  } finally {
+    cleanup();
+  }
+});

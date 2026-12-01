@@ -3,6 +3,7 @@
 import { MdzArchiveCore, type MdzManifest } from '@mdzip/core-js';
 import {
   hasMdzipDom,
+  isMdzipVideoPath,
   renderMdzipMarkdown,
   useMdzipDomWindow,
   type MdzipMarkdownOptions
@@ -31,7 +32,11 @@ export interface MdzipPage {
   entryPoint: string;
   /** The document's HTML: the page body, without `<html>`, `<head>` or a style sheet. */
   html: string;
-  /** The pictures the HTML uses. Save each one's `bytes` at its `path` beside the page. Empty with `inlineImages`. */
+  /**
+   * The pictures and videos the HTML uses. Save each one's `bytes` at its
+   * `path` beside the page. With `inlineImages`, only the videos, which are
+   * never inlined.
+   */
   assets: MdzipPageAsset[];
   /**
    * The same page with other addresses for its pictures, for hosts that only
@@ -52,8 +57,9 @@ export interface MdzipPageOptions extends Omit<MdzipMarkdownOptions, 'sanitizeCo
   assetUrl?: (fileName: string, asset: Omit<MdzipPageAsset, 'url'>) => string;
   /**
    * Put the pictures in the HTML as `data:` URIs, for a single self-contained
-   * page; `assets` is then empty. Binary pictures are base64-encoded; SVGs
-   * are percent-encoded (`data:image/svg+xml,…`), which is usually smaller.
+   * page; `assets` then holds only videos, which stay files. Binary pictures
+   * are base64-encoded; SVGs are percent-encoded (`data:image/svg+xml,…`),
+   * which is usually smaller.
    */
   inlineImages?: boolean;
   /**
@@ -69,6 +75,9 @@ export interface MdzipPageOptions extends Omit<MdzipMarkdownOptions, 'sanitizeCo
 const EXTERNAL_REF = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 // A <source> with a srcset of one image (no commas or size descriptors).
 const SOURCE_SRCSET = /<source[^>]*\ssrcset="([^"\s,]+)"/gi;
+// A raw-HTML <video> or <source> tag, and its src and poster attributes.
+const MEDIA_TAG = /<(?:video|source)\b[^>]*>/gi;
+const MEDIA_ATTR = /(\s(?:src|poster)=")([^"]+)(")/gi;
 
 // Fenced blocks, inline code spans, and raw <code> elements — image
 // "references" inside these are documentation examples, not references.
@@ -84,10 +93,12 @@ function transformOutsideCode(markdown: string, transform: (segment: string) => 
 }
 
 /**
- * The local (relative) pictures a Markdown document refers to: Markdown
- * images, raw-HTML `<img>` tags and the `<source>` tags of a `<picture>`
- * (a srcset of one image, no size list). References inside code are ignored.
- * Sorted, without duplicates.
+ * The local (relative) pictures and videos a Markdown document refers to:
+ * Markdown images (a video file there is a player), raw-HTML `<img>` tags,
+ * the `<source>` tags of a `<picture>` (a srcset of one image, no size list),
+ * and raw-HTML `<video>` (`src`, `poster`) and `<source src>` tags.
+ * References inside code are ignored. Sorted, without duplicates; a
+ * `#t=` fragment stays on its reference.
  */
 export function collectLocalImageRefs(markdown: string): string[] {
   const refs = new Set<string>();
@@ -100,6 +111,11 @@ export function collectLocalImageRefs(markdown: string): string[] {
     }
     for (const match of segment.matchAll(SOURCE_SRCSET)) {
       refs.add(match[1]!);
+    }
+    for (const [tag] of segment.matchAll(MEDIA_TAG)) {
+      for (const match of tag.matchAll(MEDIA_ATTR)) {
+        refs.add(match[2]!);
+      }
     }
     return segment;
   });
@@ -270,23 +286,29 @@ export async function renderMdzPage(source: Uint8Array | ArrayBuffer, options: M
   const inlineByPlaceholder = new Map<string, string>();
   const assets: Array<Omit<MdzipPageAsset, 'url'> & { placeholder: string; dataUri?: string }> = [];
   for (const ref of collectLocalImageRefs(markdown)) {
-    const resolved = MdzArchiveCore.resolvePath(entryPoint, ref);
+    // `reel.mp4#t=83` is the file `reel.mp4`, starting 83 seconds in: the
+    // fragment stays on the page's address for it.
+    const hashIndex = ref.indexOf('#');
+    const fragment = hashIndex >= 0 ? ref.slice(hashIndex) : '';
+    const resolved = MdzArchiveCore.resolvePath(entryPoint, hashIndex >= 0 ? ref.slice(0, hashIndex) : ref);
     if (!archive.hasEntry(resolved)) continue;
     const known = placeholderByPath.get(resolved);
     if (known) {
-      placeholderByRef.set(ref, known);
+      placeholderByRef.set(ref, `${known}${fragment}`);
       continue;
     }
     const data = await archive.readBytes(resolved);
     const ext = extensionOf(resolved);
     const fileName = `${(await sha256Hex(data)).slice(0, 12)}${ext}`;
     const placeholder = `${marker}${assets.length}${ext}`;
-    placeholderByRef.set(ref, placeholder);
+    placeholderByRef.set(ref, `${placeholder}${fragment}`);
     placeholderByPath.set(resolved, placeholder);
     const isSvg = ext === '.svg';
     const svgText = isSvg ? new TextDecoder().decode(data) : null;
     let dataUri: string | undefined;
-    if (options.inlineImages) {
+    // A video is never put in the page as a data: URI (a film runs to
+    // hundreds of megabytes): it stays a file beside the page.
+    if (options.inlineImages && !isMdzipVideoPath(resolved)) {
       dataUri = svgText !== null ? svgDataUri(svgText) : await archive.readDataUri(resolved);
     }
     assets.push({ archivePath: resolved, fileName, path: `${assetDir}/${fileName}`, bytes: data, placeholder, dataUri });
@@ -303,7 +325,9 @@ export async function renderMdzPage(source: Uint8Array | ArrayBuffer, options: M
     .replace(/(<img[^>]*\ssrc=")([^"]+)(")/gi, (match, open: string, ref: string, close: string) =>
       placeholderByRef.has(ref) ? `${open}${placeholderByRef.get(ref)}${close}` : match)
     .replace(/(<source[^>]*\ssrcset=")([^"\s,]+)(")/gi, (match, open: string, ref: string, close: string) =>
-      placeholderByRef.has(ref) ? `${open}${placeholderByRef.get(ref)}${close}` : match));
+      placeholderByRef.has(ref) ? `${open}${placeholderByRef.get(ref)}${close}` : match)
+    .replace(MEDIA_TAG, (tag) => tag.replace(MEDIA_ATTR, (match, open: string, ref: string, close: string) =>
+      placeholderByRef.has(ref) ? `${open}${placeholderByRef.get(ref)}${close}` : match)));
 
   const template = inlineLinkedSvgs(renderMdzipMarkdown(rewritten, {
     sanitize: options.sanitize,
@@ -324,7 +348,7 @@ export async function renderMdzPage(source: Uint8Array | ArrayBuffer, options: M
       manifest,
       entryPoint,
       html,
-      assets: options.inlineImages ? [] : pageAssets,
+      assets: options.inlineImages ? pageAssets.filter((asset) => isMdzipVideoPath(asset.archivePath)) : pageAssets,
       withAssetUrls(urls) {
         const lookup = typeof urls === 'function'
           ? urls

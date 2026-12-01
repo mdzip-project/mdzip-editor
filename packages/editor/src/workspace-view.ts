@@ -349,6 +349,46 @@ function pinnedRank(node: MdzipNavNode, pinnedPaths?: ReadonlyMap<string, number
   return best;
 }
 
+/**
+ * Where a relative link that climbs above the archive root leads, as a path
+ * relative to the folder that holds the `.mdz` (spec 1.2.0 §9.4: the archive
+ * root is a virtual folder where the `.mdz` file is, so its parent is that
+ * folder). `../../videos/reel.mp4` from `index.md` gives `../videos/reel.mp4`;
+ * `../notes.md` gives `notes.md`. Null for a link that stays inside the
+ * archive, an external or in-page link, or one that can't be decoded.
+ */
+export function mdzipOutsideArchivePath(href: string, currentPath: string): string | null {
+  if (!isMdzipWorkspaceRelativeLink(href)) {
+    return null;
+  }
+  const withoutQuery = (href.trim().split('#')[0] ?? '').split('?')[0] ?? '';
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(withoutQuery).replace(/^<|>$/g, '').replace(/\\/g, '/');
+  } catch {
+    return null;
+  }
+  if (!decoded || decoded.startsWith('/')) {
+    return null;
+  }
+  const parts = currentPath.includes('/') ? currentPath.slice(0, currentPath.lastIndexOf('/')).split('/') : [];
+  let above = 0;
+  for (const part of decoded.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (parts.length) parts.pop();
+      else above += 1;
+      continue;
+    }
+    parts.push(part);
+  }
+  if (above === 0 || !parts.length) {
+    return null;
+  }
+  // The first step above the root reaches the folder that holds the .mdz.
+  return [...Array<string>(above - 1).fill('..'), ...parts].join('/');
+}
+
 function normalizeArchiveLinkPath(path: string): string | null {
   const parts: string[] = [];
   for (const part of path.split('/')) {

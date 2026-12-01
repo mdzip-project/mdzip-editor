@@ -343,10 +343,66 @@ export function highlightMdzipCode(code: string, language: string): string | nul
   }
 }
 
+// --- Video -------------------------------------------------------------------
+
+/**
+ * File extensions an image reference (`![alt](clip.mp4)`) renders as a video
+ * player instead of an `<img>`. Whether a given file plays depends on the
+ * browser: most play H.264 or VP9 video in an `.mp4` or `.webm`.
+ */
+export const MDZIP_VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'm4v', 'webm', 'ogv', 'mov'];
+
+const VIDEO_PATH = new RegExp(`\\.(?:${MDZIP_VIDEO_EXTENSIONS.join('|')})$`, 'i');
+
+/** Whether a path or URL names a video file, ignoring any `?query` or `#fragment` (`reel.mp4#t=83` is a video). */
+export function isMdzipVideoPath(path: string): boolean {
+  return VIDEO_PATH.test(path.split(/[?#]/, 1)[0] ?? '');
+}
+
+/**
+ * The start time, in seconds, of a media fragment (`#t=83`, `#t=1:23`,
+ * `#t=npt:0:01:23.5`, `#t=83,95`), or `null` when the fragment has none.
+ * Accepts the fragment with or without its `#`, or a whole URL.
+ */
+export function parseMdzipMediaTime(fragmentOrUrl: string): number | null {
+  const hash = fragmentOrUrl.includes('#') ? fragmentOrUrl.slice(fragmentOrUrl.indexOf('#') + 1) : fragmentOrUrl;
+  const value = /(?:^|&)t=(?:npt:)?([^&,]*)/i.exec(hash)?.[1];
+  if (!value) {
+    return null;
+  }
+  const match = /^(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const [, hours, minutes, seconds] = match;
+  return Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds);
+}
+
+/**
+ * A video player for an image reference to a video file. The alt text labels
+ * the player and, as a link to the file, is what a browser that can't play
+ * video at all shows instead.
+ */
+function renderVideo(href: string, title: string | null | undefined, text: string): string {
+  const src = escapeHtml(href);
+  const label = text ? ` aria-label="${escapeHtml(text)}"` : '';
+  const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+  const fallback = escapeHtml(text || href.split(/[?#]/, 1)[0]!.split('/').pop() || href);
+  return `<video class="mdzip-video" controls preload="metadata" src="${src}"${label}${titleAttr}><a href="${src}">${fallback}</a></video>`;
+}
+
 // --- Marked -----------------------------------------------------------------
 
 const marked = new Marked({
   renderer: {
+    // An image reference to a video file is a player; any other image falls
+    // back to marked's own <img> rendering.
+    image(token: Tokens.Image) {
+      if (typeof token.href !== 'string' || !isMdzipVideoPath(token.href)) {
+        return false;
+      }
+      return renderVideo(token.href, token.title, token.text);
+    },
     heading(token: AnchoredHeadingToken) {
       const id = token.mdzipAnchorId ? ` id="${HEADING_ID_MARK}${escapeHtml(token.mdzipAnchorId)}"` : '';
       return `<h${token.depth}${id}>${this.parser.parseInline(token.tokens)}</h${token.depth}>\n`;

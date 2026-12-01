@@ -60,6 +60,7 @@ import type {
   MdzipWorkspaceSnapshot,
   MdzipFileAction,
   MdzipFileActionTarget,
+  MdzipOutsideVideo,
   MdzipFileCardHelp,
   MdzipExtractedFile,
   MdzipExtractRequest,
@@ -157,6 +158,8 @@ export class MdzipWorkspaceComponent implements AfterContentInit, AfterViewInit,
   @Input() fileNote?: (file: MdzipFileActionTarget) => string | null;
   /** A help link at the bottom of that card (see the view option). Read when the view is created. */
   @Input() fileCardHelp?: MdzipFileCardHelp;
+  /** Finds a video outside the archive, played once the reader allows it (see the view option). Whether there is one is read when the view is created. */
+  @Input() resolveOutsideVideo?: (path: string, snapshot: MdzipWorkspaceSnapshot) => Promise<MdzipOutsideVideo | null>;
   @Input() navigationMode: MdzipNavigationMode = 'editor';
   @Input() navigationButtonActive = true;
   /**
@@ -512,6 +515,9 @@ export class MdzipWorkspaceComponent implements AfterContentInit, AfterViewInit,
       eagerImages: this.eagerImages,
       hostFileActions: this.hostFileActions,
       fileNote: this.fileNote ? (file) => this.fileNote?.(file) ?? null : undefined,
+      resolveOutsideVideo: this.resolveOutsideVideo
+        ? (path, snapshot) => this.resolveOutsideVideo?.(path, snapshot) ?? Promise.resolve(null)
+        : undefined,
       fileCardHelp: this.fileCardHelp,
       navigationMode: this.navigationMode,
       navigationButtonActive: this.navigationButtonActive,

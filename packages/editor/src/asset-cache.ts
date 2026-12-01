@@ -361,9 +361,23 @@ export class MdzipAssetSession {
     this.pending.clear();
   }
 
+  /** The size in bytes of the archive file at `assetPath` (an archive path, as {@link assetPath} returns). */
+  public assetByteSize(assetPath: string): number | undefined {
+    return this.assets.find((item) => item.path === assetPath)?.byteSize;
+  }
+
   private async resolveAsset(assetPath: string): Promise<string | undefined> {
     const asset = this.assets.find((item) => item.path === assetPath);
     if (!asset) return undefined;
+    if (isMediaAsset(asset)) {
+      // Video and audio skip the persistent cache: it's sized for images, and
+      // one film would push everything else out of it.
+      const bytes = await this.workspace.readPathBytes(asset.path).catch((error) => {
+        this.options.onFailed?.(error);
+        return undefined;
+      });
+      return bytes ? this.storeUrl(asset.path, bytes, mediaBlobType(asset.mimeType)) : undefined;
+    }
     let loadedBytes: Uint8Array | undefined;
     try {
       const referenceKey = await this.referenceKey(asset.path);
@@ -397,7 +411,7 @@ export class MdzipAssetSession {
       ? urlApi.createObjectURL(new Blob([bytes as BlobPart], { type: mimeType }))
       : `data:${mimeType};base64,${bytesToBase64(bytes)}`;
     this.urls.set(path, url);
-    const size = sniffImageSize(bytes, mimeType);
+    const size = mimeType.startsWith('image/') ? sniffImageSize(bytes, mimeType) : undefined;
     if (size) this.sizes.set(path, size);
     return url;
   }
@@ -505,6 +519,20 @@ export function sniffImageSize(
   }
 
   return undefined;
+}
+
+function isMediaAsset(asset: MdzWorkspaceAsset): boolean {
+  return /^(?:video|audio)\//i.test(asset.mimeType);
+}
+
+/**
+ * The blob type a media file plays with. Chromium doesn't claim
+ * `video/quicktime`, but most `.mov` files are H.264 in the same container
+ * family as `.mp4` and play when typed as MP4; one that doesn't fails the
+ * same way it would have, and the preview offers the host's file actions.
+ */
+function mediaBlobType(mimeType: string): string {
+  return /^video\/quicktime$/i.test(mimeType) ? 'video/mp4' : mimeType;
 }
 
 function isSvgAsset(asset: MdzWorkspaceAsset): boolean {

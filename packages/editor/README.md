@@ -966,7 +966,40 @@ VS Code **Open in VS Code Editor** opens it in Draw.io Integration. When the
 contents pane is shown (`controls.navigation`), the card also points to the
 same actions on the file's right-click menu there. Copying the
 preview gives the original `<img>` back, and plain-text copies leave the card
-out. `.drawio.svg` and `.drawio.png` files are ordinary images and unaffected.
+out. Opening the `.drawio` file itself from the contents pane shows the same
+card in View, worded for the file; Edit shows its XML. `.drawio.svg` and
+`.drawio.png` files are ordinary images and unaffected.
+
+**Video.** An image reference to a video file, such as
+`![Reel 1](media/reel1.mp4)` (`.mp4`, `.m4v`, `.webm`, `.ogv`, `.mov`), is a
+player, and so is a raw-HTML `<video>` (with `src`, `poster` or `<source>`
+children) pointing into the archive. A video loads from the archive as a
+`blob:` URL when it scrolls near; one over 64 MB waits for a **Load video**
+button, since loading reads the whole file into memory. Video doesn't go
+into the IndexedDB image cache, and `autoplay` is dropped. The host's
+`hostFileActions` that apply to the file appear as buttons under the player.
+When the browser can't play the format (most play H.264 or VP9 in `.mp4` or
+`.webm`), the player is replaced by a card saying so, with the same buttons,
+so a desktop host's "Open in Default App" is how to watch it. Opening the
+video file itself from the contents pane shows the same player, loaded at
+once whatever its size. A preview link
+to the video plays it in its player rather than opening the file, from a
+media fragment's time when it has one: `[The party](media/reel1.mp4#t=1:23)`
+(seconds, `m:ss` or `h:mm:ss`). Copying the preview gives the archive paths
+back. Restricted hosts need `media-src blob:` in their Content-Security-Policy
+(see below).
+
+A video outside the archive, such as `../reel.mp4` beside the `.mdz`, never
+loads by itself (spec §9.6). A host that can read files there, such as a
+desktop app, passes `resolveOutsideVideo(path, snapshot)`: `path` is relative
+to the folder that holds the `.mdz`, and it returns
+`{ location, trusted?, load() }` or null. The player's hover tip names
+`location`, and it calls `load()` for a URL to stream from only when the reader
+clicks the picture (a link with a time only scrolls to the player until
+then). `trusted: true`, for a folder the reader has chosen to trust (a host
+setting, say), loads it without the click. Without the option, the player is a card saying the video is
+outside the document. The Angular, React and Vue wrappers take
+`resolveOutsideVideo` too.
 
 **Deep links to headings.** `await view.scrollToAnchor('some-heading')`
 scrolls the preview to a heading or an explicit `<a id>`/`<a name>`. It accepts
@@ -1033,6 +1066,14 @@ the error through the `onFailed` option instead of failing silently. Listen on
 const view = new MdzipWorkspaceView(container, {
   onFailed: (error) => console.warn('[mdzip]', error)
 });
+```
+
+Archive videos are `blob:` URLs too, and a video is governed by `media-src`,
+not `img-src`: without `media-src blob:` (or a `default-src` that allows it) a
+video shows the "can't play" card.
+
+```
+media-src blob:;
 ```
 
 Call `destroy()` to revoke the object URLs the view created.

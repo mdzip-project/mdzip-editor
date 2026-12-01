@@ -148,6 +148,24 @@ unavailable" it shows a card: the file's name, "ZIP archive" and its path, then
 the bench's **Log This File (bench)** button, **Extract…** (or **Download**)
 and **Replace…**, each with a line saying what it does.
 
+## Video
+
+An image reference to a video file (`![alt](media/clock.mp4)`) is a player. It loads from the archive when it scrolls near, never from the bench's server. The film shows its own time in the corner. Under it is the bench's host file action, **Log This File (bench)**, which logs `media/clock.mp4`.
+
+![A test pattern with a running clock](media/clock.mp4)
+
+Timestamp links play the film from that point in the player above, not as a separate file:
+
+- [From 0:03](media/clock.mp4#t=3)
+- [From 0:00:05](media/clock.mp4#t=0:00:05)
+- [Where it is now](media/clock.mp4)
+
+This one is a ProRes `.mov`, which browsers can't play. It shows a card saying so, with the file action, instead of a broken player:
+
+![A ProRes clip](media/prores.mov)
+
+Copying this section as HTML gives `<video src="media/clock.mp4">`, without the buttons or the card.
+
 ## Deep link into another file
 
 [Chapter, deep section](docs/chapter.md#deep-section) opens the chapter and

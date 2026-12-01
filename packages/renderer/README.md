@@ -129,7 +129,7 @@ The page is the archive's entry-point document. `page` has:
 
 ### Pictures
 
-Each picture the document uses (Markdown images, `<img>`, and the `<source>`s of a `<picture>`) becomes an asset named by a hash of its bytes, such as `a1b2c3d4e5f6.png`, so the same picture used by several pages is stored once. With no options, its `path` is `assets/page-images/<fileName>`, the HTML points there, and saving each asset at its `path` beside the page is all you need.
+Each picture the document uses (Markdown images, `<img>`, and the `<source>`s of a `<picture>`), and each video (see below), becomes an asset named by a hash of its bytes, such as `a1b2c3d4e5f6.png`, so the same picture used by several pages is stored once. With no options, its `path` is `assets/page-images/<fileName>`, the HTML points there, and saving each asset at its `path` beside the page is all you need.
 
 - **`assetDir`**: another folder, relative to the page.
 - **`assetUrl(fileName, asset)`**: the address to use for pictures stored somewhere else (a CDN, `../assets/…`). `path` stays the same.
@@ -141,7 +141,11 @@ Each picture the document uses (Markdown images, `<img>`, and the `<source>`s of
   const published = page.withAssetUrls(urls);
   ```
 
-- **`inlineImages: true`**: the pictures go into the HTML as `data:` URIs, for one self-contained page, and `assets` is empty. Binary pictures are base64-encoded; SVGs are percent-encoded (`data:image/svg+xml,…`), which is usually smaller. Big pictures make a big page.
+- **`inlineImages: true`**: the pictures go into the HTML as `data:` URIs, for one self-contained page, and `assets` is empty (except for videos, below). Binary pictures are base64-encoded; SVGs are percent-encoded (`data:image/svg+xml,…`), which is usually smaller. Big pictures make a big page.
+
+### Videos
+
+An image reference to a video file, `![Reel 1](media/reel1.mp4)` (`.mp4`, `.m4v`, `.webm`, `.ogv`, `.mov`), renders as `<video class="mdzip-video" controls preload="metadata">` with the alt text as its `aria-label`, and a link to the file inside it for browsers that can't play video at all. Raw-HTML `<video>` tags are kept, without event handlers. On a page, videos (and raw `<video>`/`<source>` `src` and `poster`) are assets like pictures, but are never inlined: with `inlineImages` they're the only assets left. A media fragment stays on the address, so `![Later](reel.mp4#t=83)` starts 83 seconds in. `isMdzipVideoPath(path)` says whether a path is a video, and `parseMdzipMediaTime('#t=1:23')` reads a fragment's start time in seconds (`83`).
 
 ### SVG diagrams with links
 

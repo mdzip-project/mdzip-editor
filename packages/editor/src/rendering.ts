@@ -486,11 +486,13 @@ export interface MdzipChunkOptions {
 }
 
 const IMAGE_MARKDOWN_PATTERN = /!\[[^\]]*\]\([^)]*\)/;
-const IMAGE_HTML_PATTERN = /<img\b/i;
+const IMAGE_HTML_PATTERN = /<(?:img|video)\b/i;
 
 /**
- * True when a token's raw source embeds an image (Markdown `![]()` syntax or
- * a raw `<img>` tag). Used to isolate the token into its own chunk: without
+ * True when a token's raw source embeds an image (Markdown `![]()` syntax,
+ * which also covers a video file, or a raw `<img>` or `<video>` tag). Used
+ * to isolate the token into its own chunk (a remounted video player would
+ * also stop playing and lose its place): without
  * this, a short document can put an image in the same budget-sized chunk as
  * unrelated surrounding prose, so an edit anywhere in that prose tears the
  * image out of the DOM and reinserts it — a real, visible flash, since the
