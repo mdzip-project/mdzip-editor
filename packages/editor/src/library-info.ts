@@ -2,7 +2,7 @@
 export const MDZIP_RUNTIME_LIBRARIES = [
   {
     "name": "@mdzip/editor",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "repositoryUrl": "https://github.com/mdzip-project/mdzip-editor",
     "description": "MDZip workspace engine and browser UI."
   },
@@ -14,7 +14,7 @@ export const MDZIP_RUNTIME_LIBRARIES = [
   },
   {
     "name": "@mdzip/renderer",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "repositoryUrl": "https://github.com/mdzip-project/mdzip-editor/tree/main/packages/renderer",
     "description": "MDZip Markdown and .mdz to HTML."
   },

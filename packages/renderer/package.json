@@ -1,6 +1,6 @@
 {
   "name": "@mdzip/renderer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Render MDZip Markdown and .mdz archives to HTML, in the browser and in Node. The renderer behind the MDZip editor's preview and mdzip.org.",
   "license": "Apache-2.0",
   "repository": {
