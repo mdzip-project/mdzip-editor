@@ -6249,7 +6249,7 @@ export class MdzipWorkspaceView {
     this.elSaveBtn.hidden = !showSaveControl;
     this.elSearchBtn.hidden = !showSearchControl;
     const findLabel = this.findApplies(snapshot) ? 'Find' : 'Find/replace';
-    this.elSearchBtn.title = `${findLabel} (Mod-F)`;
+    setTooltip(this.elSearchBtn, `${findLabel} (${this.editorShortcut('F')})`);
     this.elSearchBtn.setAttribute('aria-label', findLabel);
     this.elWhitespaceBtn.setAttribute('aria-pressed', String(this.whitespaceVisible));
     this.elOutlineBtn.hidden = !showOutlineControl;
@@ -12165,7 +12165,7 @@ const SHELL_HTML = `
       <button type="button" class="icon-toggle outline-toggle" data-ref="outline-btn" title="Outline" aria-label="Outline" aria-pressed="false">
         ${OUTLINE_ICON_HTML}
       </button>
-      <button type="button" class="icon-toggle" data-ref="search-btn" title="Find/replace (Mod-F)" aria-label="Find/replace">
+      <button type="button" class="icon-toggle" data-ref="search-btn" title="Find/replace" aria-label="Find/replace">
         ${SEARCH_ICON_HTML}
       </button>
       <button type="button" class="icon-toggle" data-ref="save-btn" title="Save" aria-label="Save">

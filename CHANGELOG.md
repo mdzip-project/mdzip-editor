@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **The search button's tip says Find in View.** In View the button only finds, but its tip still said "Find/replace". It also named the shortcut as "Mod-F"; it now says Ctrl+F (⌘F on a Mac).
+
 ## [2.7.0] - 2026-11-30
 
 Also publishes `@mdzip/renderer` 0.2.0.

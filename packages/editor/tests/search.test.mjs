@@ -86,6 +86,32 @@ test('openSearch in the View layout opens the find bar over the preview, not the
   }
 });
 
+test('the search button says Find in View, Find/replace in Edit, with a real shortcut', async () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const view = new MdzipWorkspaceView(container, {
+    controls: 'standalone-editor',
+    initialLayout: 'source',
+    initialColorScheme: 'light'
+  });
+
+  try {
+    const bytes = await buildNewArchiveBytesWithTitle('# Doc\n\nfind me\n', 'Doc');
+    await view.open(bytes, { mode: 'editable', fileName: 'doc.mdz' });
+    const button = container.querySelector('[data-ref="search-btn"]');
+    // The editor's own tooltip reads data-tooltip, not title.
+    assert.equal(button.dataset.tooltip, 'Find/replace (Ctrl+F)');
+    await view.setLayout('preview');
+    assert.equal(button.dataset.tooltip, 'Find (Ctrl+F)');
+    assert.equal(button.getAttribute('aria-label'), 'Find');
+    await view.setLayout('split');
+    assert.equal(button.dataset.tooltip, 'Find/replace (Ctrl+F)');
+  } finally {
+    view.destroy();
+    container.remove();
+  }
+});
+
 test('openSearch works in read-only (Viewer) documents', async () => {
   const container = document.createElement('div');
   document.body.appendChild(container);
