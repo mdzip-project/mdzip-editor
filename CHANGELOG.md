@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.7.1] - 2026-12-01
 
 ### Fixed
 - **The search button's tip says Find in View.** In View the button only finds, but its tip still said "Find/replace". It also named the shortcut as "Mod-F"; it now says Ctrl+F (⌘F on a Mac).
