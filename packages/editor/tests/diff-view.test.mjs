@@ -762,6 +762,53 @@ test('markBlockChanges marks just the changed words of an edited block', () => {
   assert.equal(linkAfter.firstElementChild.classList.contains('mdzip-diff-block-modified'), false);
 });
 
+test('markBlockChanges keeps an added table row in its own cells', () => {
+  const article = (html) => {
+    const root = document.createElement('article');
+    root.innerHTML = html;
+    return root;
+  };
+  const table = (rows) => `<div class="mdzip-table-scroll"><table>
+<thead>
+<tr>
+<th>Week</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+${rows.map(([week, note]) => `<tr>
+<td>${week}</td>
+<td>${note}</td>
+</tr>
+`).join('')}</tbody>
+</table></div>`;
+  const before = article(table([
+    ['18', 'Planted out after the last frost'],
+    ['31', 'Peak picking, about 3 kg a week'],
+    ['40', 'Pulled the plants; green fruit ripening indoors']
+  ]));
+  const after = article(table([
+    ['18', 'Planted out after the last frost'],
+    ['31', 'Peak picking, about 3.5 kg a week'],
+    ['36', 'Blight on two Moneymaker plants; removed the lower leaves'],
+    ['40', 'Pulled the plants; green fruit ripening indoors']
+  ]));
+  markBlockChanges(before, after);
+
+  const added = after.querySelector('tbody').children[2];
+  assert.equal(added.tagName, 'TR');
+  assert.equal(added.children.length, 2, 'the added row keeps its two cells');
+  assert.deepEqual([...added.children].map((cell) => cell.tagName), ['TD', 'TD']);
+  assert.deepEqual([...added.children].map((cell) => cell.textContent),
+    ['36', 'Blight on two Moneymaker plants; removed the lower leaves']);
+  assert.ok(added.children[0].querySelector('.mdzip-diff-word-added'), 'the first cell is marked added');
+  assert.ok(added.children[1].querySelector('.mdzip-diff-word-added'), 'the note cell is marked added');
+  assert.equal(added.querySelector(':scope > span'), null, 'no wrapped whitespace between the cells');
+  assert.deepEqual([...after.querySelectorAll('.mdzip-diff-word-added')].map((span) => span.textContent),
+    ['3.5', '36', 'Blight on two Moneymaker plants; removed the lower leaves']);
+  assert.deepEqual([...before.querySelectorAll('.mdzip-diff-word-removed')].map((span) => span.textContent), ['3']);
+});
+
 test('an editable Markdown side can be edited in the source view and reports each edit', async () => {
   const changes = [];
   const container = document.createElement('div');

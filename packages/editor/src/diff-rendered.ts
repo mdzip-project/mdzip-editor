@@ -258,11 +258,23 @@ interface WordToken {
   space: boolean;
 }
 
+/**
+ * Elements whose whitespace-only text children are indentation between other
+ * elements (table cells, list items), never a separator between two words.
+ */
+const STRUCTURAL_TAGS = new Set([
+  'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'COLGROUP', 'TR',
+  'UL', 'OL', 'DL', 'MENU', 'SELECT', 'OPTGROUP', 'PICTURE'
+]);
+
 /** Words, single punctuation marks and whitespace runs, with the text node each sits in. */
 function tokenize(element: Element): WordToken[] {
   const tokens: WordToken[] = [];
   const walker = element.ownerDocument.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    // Wrapping structural whitespace would insert a span between table cells
+    // (or list items) and move the following cell into an extra column.
+    if (/^\s*$/.test(node.data) && node.parentElement && STRUCTURAL_TAGS.has(node.parentElement.tagName)) continue;
     for (const match of node.data.matchAll(TOKEN_RE)) {
       const start = match.index ?? 0;
       tokens.push({ text: match[0], node, start, end: start + match[0].length, space: /^\s+$/.test(match[0]) });
