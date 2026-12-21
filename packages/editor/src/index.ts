@@ -17,3 +17,4 @@ export * from './theme.js';
 export * from './view.js';
 export * from './workspace.js';
 export * from './workspace-view.js';
+export * from './web-images.js';
