@@ -1,9 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [2.8.0] - 2026-12-20
 
 ### Added
 - **Copy a document's web images into it.** `downloadWebImagesIntoArchive()` copies an `.mdz`'s images from the web into `images/` and points their links at the copies, with the download supplied by the host app (`MdzipWebImageFetcher`). It handles `![](https://…)`, `<img src>` and reference-style images, leaves status badges and `http:` images as links, checks that each download really is an image, says why any image couldn't be copied, and can record where each came from in the manifest (`assetSources`). `scanArchiveWebImages()` and `scanMarkdownWebImages()` count them without contacting anything. `findImageSources()` lists every image address in a document, local or on the web.
+
+### Fixed
+- **Added table rows line up in the rendered diff.** A row added to a table could push its cells into an extra column. Each cell now stays in its own column.
 
 ## [2.7.1] - 2026-12-01
 

@@ -752,6 +752,26 @@ import {
 
 These helpers are built on `@mdzip/core-js` and are suitable for framework wrappers, desktop hosts, browser apps, and extension integrations.
 
+## Web Images
+
+Copy a document's images from the web into its archive (since 2.8.0). The editor never contacts the network: the host supplies the download, so it decides what is allowed (https only, no local addresses, size limits).
+
+```ts
+import { scanArchiveWebImages, downloadWebImagesIntoArchive } from '@mdzip/editor';
+
+const { urls } = await scanArchiveWebImages(bytes); // counts only, contacts nothing
+if (urls.length && userSaidYes) {
+  const result = await downloadWebImagesIntoArchive(bytes, async (url, { signal }) => {
+    const response = await fetch(url, { signal });
+    if (!response.ok) return { ok: false, reason: response.status === 404 ? 'not-found' : 'refused', status: response.status };
+    return { ok: true, bytes: new Uint8Array(await response.arrayBuffer()) };
+  }, { recordSources: true });
+  // result.bytes: the new archive; result.added / result.failed (with a reason each)
+}
+```
+
+Images go in `images/`, and their links are rewritten relative to each document. `![](…)`, `<img src>` and reference-style images are handled; status badges and `http:` images keep their links. Each download must really be an image (checked by its first bytes). With `recordSources`, the manifest's `assetSources` records each image's URL and when it was retrieved. `findImageSources(markdown)` lists every image address in a document, local or on the web.
+
 ## Archive Diff View
 
 The optional diff entry point keeps merge dependencies out of normal editor
