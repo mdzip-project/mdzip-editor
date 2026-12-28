@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Undo stays in the file you're editing.** After opening another file in an `.mdz`, Ctrl+Z replaced its text with the text of the file you came from, and saving kept that. Opening another file now starts its undo history afresh. Renaming the open file keeps it.
+
 ## [2.8.0] - 2026-12-20
 
 ### Added

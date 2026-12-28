@@ -188,6 +188,7 @@ export class MdzipWorkspaceService {
   private workspaceValue: MdzWorkspace;
   private contentValue: OpenedArchive;
   private currentTextValue = '';
+  private currentFileLoadsValue = 0;
   private currentPathValue = 'index.md';
   private currentPathTypeValue: MdzipPathType = 'markdown';
   private dirtyValue = false;
@@ -399,6 +400,16 @@ export class MdzipWorkspaceService {
     return this.currentTextValue;
   }
 
+  /**
+   * Goes up each time `currentText` becomes the text of another file. Renaming
+   * the current file doesn't change it. An editor showing `currentText` uses it
+   * to tell a switch of files, which must not be undoable, from an edit.
+   * @internal
+   */
+  public get currentFileLoads(): number {
+    return this.currentFileLoadsValue;
+  }
+
   public get currentPath(): string {
     return this.currentPathValue;
   }
@@ -455,6 +466,7 @@ export class MdzipWorkspaceService {
 
     if (target.isImage) {
       this.currentTextValue = '';
+      this.currentFileLoadsValue += 1;
       this.emit('reload', ['selection'], target.path);
       return true;
     }
@@ -464,6 +476,7 @@ export class MdzipWorkspaceService {
       return false;
     }
     this.currentTextValue = new TextDecoder('utf-8').decode(bytes);
+    this.currentFileLoadsValue += 1;
     this.loadedText = { path: target.path, text: this.currentTextValue };
     this.currentPathTypeValue = isLikelyBinary(bytes) ? 'binary' : nextType;
     this.emit('reload', ['selection'], target.path);
@@ -929,6 +942,9 @@ export class MdzipWorkspaceService {
     this.archiveBytes = bytes;
     this.workspaceValue = await openCoreWorkspace(bytes, this.workerClient);
     this.contentValue = await openedArchiveFromWorkspace(this.workspaceValue);
+    if (!samePath(this.currentPathValue, this.contentValue.entryPoint)) {
+      this.currentFileLoadsValue += 1;
+    }
     this.currentTextValue = this.contentValue.markdownText;
     this.currentPathValue = this.contentValue.entryPoint;
     this.currentPathTypeValue = 'markdown';
@@ -956,6 +972,7 @@ export class MdzipWorkspaceService {
 
     if (removedPath && samePath(currentPath, removedPath)) {
       this.currentTextValue = this.contentValue.markdownText;
+      this.currentFileLoadsValue += 1;
       this.currentPathValue = this.contentValue.entryPoint;
       this.currentPathTypeValue = 'markdown';
     } else {
