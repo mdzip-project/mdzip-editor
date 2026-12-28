@@ -2464,6 +2464,9 @@ export class MdzipWorkspaceView {
   private readonly whitespaceCompartment = new Compartment();
   private readonly searchCompartment = new Compartment();
   private readonly languageCompartment = new Compartment();
+  private readonly historyCompartment = new Compartment();
+  // The workspace's currentFileLoads for the text in cmEditor.
+  private cmFileLoads = 0;
   private cmLanguage: 'markdown' | 'json' = 'markdown';
   private jsonValidity: MdzipJsonValidity | null = null;
   private jsonValidityPath: string | null = null;
@@ -6024,7 +6027,7 @@ export class MdzipWorkspaceView {
         this.lineNumbersCompartment.of(this.controlPolicy.lineNumbers ? lineNumbers() : []),
         this.whitespaceCompartment.of(this.whitespaceVisible ? highlightWhitespace() : []),
         this.searchCompartment.of(this.controlPolicy.search ? [search({ top: true }), keymap.of(searchKeymap)] : []),
-        history(),
+        this.historyCompartment.of(history()),
         keymap.of([
           { key: 'Mod-b', run: () => self.runFormatShortcut('bold') },
           { key: 'Mod-i', run: () => self.runFormatShortcut('italic') },
@@ -6153,6 +6156,7 @@ export class MdzipWorkspaceView {
     }
     this.cmLanguage = 'markdown';
     this.jsonValidityPath = null;
+    this.cmFileLoads = this.workspace?.currentFileLoads ?? 0;
     this.cmEditor = this.createCmEditor(
       this.elEditorHost,
       snapshot.currentText,
@@ -6412,10 +6416,22 @@ export class MdzipWorkspaceView {
     if (this.cmEditor) {
       this.updatingCm = true;
       const current = this.cmEditor.state.doc.toString();
+      const fileLoads = this.workspace?.currentFileLoads ?? 0;
+      const fileChanged = fileLoads !== this.cmFileLoads;
+      this.cmFileLoads = fileLoads;
+      if (fileChanged) {
+        // Undo belongs to one file. Taking the history out and putting it back
+        // empties it; left as it was, Ctrl+Z would put the previous file's text
+        // into this one.
+        this.cmEditor.dispatch({ effects: this.historyCompartment.reconfigure([]) });
+      }
       if (current !== snapshot.currentText) {
         this.cmEditor.dispatch({
           changes: { from: 0, to: current.length, insert: snapshot.currentText }
         });
+      }
+      if (fileChanged) {
+        this.cmEditor.dispatch({ effects: this.historyCompartment.reconfigure(history()) });
       }
       this.updatingCm = false;
 
