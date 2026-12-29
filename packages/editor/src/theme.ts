@@ -46,6 +46,23 @@ export const MDZIP_VARIABLES_CSS = `
   /* Code / editor gutter */
   --mdzip-code-background-color:            var(--theme-code-background-color, var(--mdzip-default-code-background-color, #f6f8fa));
   --mdzip-line-number-foreground-color:     var(--theme-line-number-foreground-color, var(--mdzip-default-line-number-foreground-color, #8c959f));
+
+  /* Source editor formatting (the same in both built-in schemes) */
+  --mdzip-syntax-heading-color:            var(--theme-syntax-heading-color, var(--mdzip-default-syntax-heading-color, #c36f00));
+  --mdzip-syntax-mark-color:               var(--theme-syntax-mark-color, var(--mdzip-default-syntax-mark-color, #7a5c00));
+  --mdzip-syntax-strong-color:             var(--theme-syntax-strong-color, var(--mdzip-default-syntax-strong-color, #008b8b));
+  --mdzip-syntax-emphasis-color:           var(--theme-syntax-emphasis-color, var(--mdzip-default-syntax-emphasis-color, #008b8b));
+  --mdzip-syntax-strikethrough-color:      var(--theme-syntax-strikethrough-color, var(--mdzip-default-syntax-strikethrough-color, #57606a));
+  --mdzip-syntax-link-color:               var(--theme-syntax-link-color, var(--mdzip-default-syntax-link-color, #0969da));
+  --mdzip-syntax-url-color:                var(--theme-syntax-url-color, var(--mdzip-default-syntax-url-color, #6e7781));
+  --mdzip-syntax-code-color:               var(--theme-syntax-code-color, var(--mdzip-default-syntax-code-color, #8a8f00));
+  --mdzip-syntax-quote-color:              var(--theme-syntax-quote-color, var(--mdzip-default-syntax-quote-color, #7a5c00));
+  --mdzip-syntax-rule-color:               var(--theme-syntax-rule-color, var(--mdzip-default-syntax-rule-color, #6a9955));
+  --mdzip-syntax-atom-color:               var(--theme-syntax-atom-color, var(--mdzip-default-syntax-atom-color, #d100d1));
+  --mdzip-syntax-json-property-color:      var(--theme-syntax-json-property-color, var(--mdzip-default-syntax-json-property-color, #008b8b));
+  --mdzip-syntax-json-string-color:        var(--theme-syntax-json-string-color, var(--mdzip-default-syntax-json-string-color, #c36f00));
+  --mdzip-syntax-json-number-color:        var(--theme-syntax-json-number-color, var(--mdzip-default-syntax-json-number-color, #6a9955));
+  --mdzip-syntax-json-atom-color:          var(--theme-syntax-json-atom-color, var(--mdzip-default-syntax-json-atom-color, #d100d1));
 `;
 
 /** Drop-in light theme. Set these on :root or a parent element. */

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Choose the source editor's formatting colors.** The colors of headings, bold, links, code and other formatting in the source editor were fixed. Each now has its own CSS variable, `--theme-syntax-heading-color` and so on, with today's color as the default. The [theming guide](docs/theming.md#source-editor-formatting) lists all 15.
+
 ## [2.8.1] - 2026-12-28
 
 ### Fixed
