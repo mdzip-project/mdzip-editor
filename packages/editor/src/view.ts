@@ -1791,25 +1791,25 @@ const mdzipEditorTheme = EditorView.theme({
 
 const mdzipMarkdownHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6],
-    color: '#c36f00', fontWeight: 'bold' },
-  { tag: tags.processingInstruction, color: '#7a5c00', fontWeight: 'bold' },
-  { tag: tags.strong, color: '#008b8b', fontWeight: 'bold' },
-  { tag: tags.emphasis, color: '#008b8b', fontStyle: 'italic' },
-  { tag: tags.strikethrough, color: '#57606a', textDecoration: 'line-through' },
-  { tag: tags.link, color: '#0969da' },
-  { tag: tags.url, color: '#6e7781' },
-  { tag: tags.monospace, color: '#8a8f00' },
-  { tag: tags.quote, color: '#7a5c00' },
-  { tag: tags.contentSeparator, color: '#6a9955' },
-  { tag: tags.atom, color: '#d100d1' },
+    color: 'var(--mdzip-syntax-heading-color)', fontWeight: 'bold' },
+  { tag: tags.processingInstruction, color: 'var(--mdzip-syntax-mark-color)', fontWeight: 'bold' },
+  { tag: tags.strong, color: 'var(--mdzip-syntax-strong-color)', fontWeight: 'bold' },
+  { tag: tags.emphasis, color: 'var(--mdzip-syntax-emphasis-color)', fontStyle: 'italic' },
+  { tag: tags.strikethrough, color: 'var(--mdzip-syntax-strikethrough-color)', textDecoration: 'line-through' },
+  { tag: tags.link, color: 'var(--mdzip-syntax-link-color)' },
+  { tag: tags.url, color: 'var(--mdzip-syntax-url-color)' },
+  { tag: tags.monospace, color: 'var(--mdzip-syntax-code-color)' },
+  { tag: tags.quote, color: 'var(--mdzip-syntax-quote-color)' },
+  { tag: tags.contentSeparator, color: 'var(--mdzip-syntax-rule-color)' },
+  { tag: tags.atom, color: 'var(--mdzip-syntax-atom-color)' },
 ]);
 
 // JSON entries (#68), in the same palette as the Markdown style above.
 const mdzipJsonHighlight = HighlightStyle.define([
-  { tag: tags.propertyName, color: '#008b8b' },
-  { tag: tags.string, color: '#c36f00' },
-  { tag: tags.number, color: '#6a9955' },
-  { tag: [tags.bool, tags.null], color: '#d100d1' },
+  { tag: tags.propertyName, color: 'var(--mdzip-syntax-json-property-color)' },
+  { tag: tags.string, color: 'var(--mdzip-syntax-json-string-color)' },
+  { tag: tags.number, color: 'var(--mdzip-syntax-json-number-color)' },
+  { tag: [tags.bool, tags.null], color: 'var(--mdzip-syntax-json-atom-color)' },
 ]);
 
 const hardBreakMarkerMatcher = new MatchDecorator({

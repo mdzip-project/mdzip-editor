@@ -163,6 +163,44 @@ the values supplied by the built-in schemes.
 `--mdzip-toolbar-icon-fill-color` is part of the exported token set but is not
 currently consumed by the built-in Lucide icons, which use `currentColor`.
 
+### Source Editor Formatting
+
+The colors of Markdown and JSON formatting in the source editor. They are the
+same in both built-in schemes, so a host that wants different ones for light and
+dark sets both (see [Theme Both Built-In Schemes](#theme-both-built-in-schemes)).
+They do not affect the preview, and they change color only: headings and bold
+text stay bold.
+
+| Theme token | Direct token | Default | Used for |
+| --- | --- | --- | --- |
+| `--theme-syntax-heading-color` | `--mdzip-syntax-heading-color` | `#c36f00` | Headings |
+| `--theme-syntax-mark-color` | `--mdzip-syntax-mark-color` | `#7a5c00` | Markdown marks, such as `#`, `**` and list bullets |
+| `--theme-syntax-strong-color` | `--mdzip-syntax-strong-color` | `#008b8b` | Bold text |
+| `--theme-syntax-emphasis-color` | `--mdzip-syntax-emphasis-color` | `#008b8b` | Italic text |
+| `--theme-syntax-strikethrough-color` | `--mdzip-syntax-strikethrough-color` | `#57606a` | Crossed-out text |
+| `--theme-syntax-link-color` | `--mdzip-syntax-link-color` | `#0969da` | Link text |
+| `--theme-syntax-url-color` | `--mdzip-syntax-url-color` | `#6e7781` | Web and file addresses |
+| `--theme-syntax-code-color` | `--mdzip-syntax-code-color` | `#8a8f00` | Inline code and code blocks |
+| `--theme-syntax-quote-color` | `--mdzip-syntax-quote-color` | `#7a5c00` | Quotes |
+| `--theme-syntax-rule-color` | `--mdzip-syntax-rule-color` | `#6a9955` | Horizontal rules |
+| `--theme-syntax-atom-color` | `--mdzip-syntax-atom-color` | `#d100d1` | Task-list checkboxes and other special values |
+| `--theme-syntax-json-property-color` | `--mdzip-syntax-json-property-color` | `#008b8b` | Property names in JSON files |
+| `--theme-syntax-json-string-color` | `--mdzip-syntax-json-string-color` | `#c36f00` | Strings in JSON files |
+| `--theme-syntax-json-number-color` | `--mdzip-syntax-json-number-color` | `#6a9955` | Numbers in JSON files |
+| `--theme-syntax-json-atom-color` | `--mdzip-syntax-json-atom-color` | `#d100d1` | `true`, `false` and `null` in JSON files |
+
+For example, formatting in shades of gray:
+
+```css
+.plain-editor {
+  --theme-syntax-heading-color: #000000;
+  --theme-syntax-strong-color: #000000;
+  --theme-syntax-emphasis-color: #000000;
+  --theme-syntax-mark-color: #666666;
+  --theme-syntax-link-color: #262626;
+}
+```
+
 ## Exported Theme Constants
 
 The package exports the CSS declaration strings used internally:
