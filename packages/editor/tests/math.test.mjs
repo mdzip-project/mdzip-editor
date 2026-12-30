@@ -38,6 +38,11 @@ const parse = (html) => {
   root.innerHTML = html;
   return root;
 };
+async function extensionWithLibrary() {
+  const extension = mdzipMathExtension();
+  await extension.finishHtml('<code class="language-math math-inline">x</code>', context());
+  return extension;
+}
 async function waitFor(assertion) {
   for (let i = 0; ; i += 1) {
     try {
@@ -148,6 +153,59 @@ test('the style sheet embeds its fonts and refers to nothing else', () => {
   assert.ok(urls.every((url) => url.startsWith('data:font/woff2;base64,')));
 });
 
+test('punctuation touching an inline formula is kept on its line, and is still ordinary text', async () => {
+  const root = parse(await render('Is it ($x$), "$y$", $z$ or $`a_1 * b_1`$? See $$w$$.'));
+  const glued = [...root.querySelectorAll('.mdzip-math-glue')];
+  const around = glued.map((glue) => {
+    assert.equal(glue.querySelectorAll('.mdzip-math').length, 1);
+    return [...glue.childNodes].map((node) => (node.nodeType === 3 ? node.data : '#')).join('');
+  });
+  assert.deepEqual(around, ['(#),', '"#",', '#?'], 'not the formula with spaces around it, nor the display one');
+  // Nothing in the run breaks but the formula's own operators.
+  assert.deepEqual(glued.map((glue) => glue.querySelectorAll('.katex-html > .mdzip-math-break').length), [0, 0, 1]);
+  assert.deepEqual([...glued[2].querySelector('.katex-html').children].map((el) => el.className),
+    ['mdzip-math-part', 'mdzip-math-break', 'mdzip-math-part']);
+  assert.equal(parse(await render('$a \\\\ b$.')).querySelector('.mdzip-math-glue'), null, 'a formula with its own line breaks');
+  assert.ok(parse(await render('$\\begin{pmatrix} a \\\\ b \\end{pmatrix}$.')).querySelector('.mdzip-math-glue'), 'a matrix');
+  assert.match(collectFindText(root).text, /^Is it \(x\), "y", z or a1.b1\? See /);
+});
+
+test('only an inline formula wider than its column gets its own scroll area, and follows the width', async () => {
+  const container = document.createElement('div');
+  container.innerHTML = '<div style="display:contents">'
+    + await render('Wide ($\\rule{50em}{1em}$). Small $x$.\n\n| a |\n|---|\n| $\\rule{50em}{1em}$ |\n') + '</div>';
+  document.body.appendChild(container);
+  const paragraph = container.querySelector('p');
+  let column = 400;
+  Object.defineProperty(paragraph, 'clientWidth', { get: () => column });
+  for (const part of container.querySelectorAll('.katex-base')) {
+    const width = part.querySelector('.katex-rule') ? 800 : 10;
+    Object.defineProperty(part, 'offsetWidth', { get: () => width });
+  }
+  const observed = [];
+  let notify;
+  window.ResizeObserver = class {
+    constructor(callback) { notify = () => callback(observed.map((target) => ({ target }))); }
+    observe(target) { observed.push(target); }
+    disconnect() { observed.length = 0; }
+  };
+  try {
+    const handle = await extensionWithLibrary().then((extension) => extension.mount(container, context()));
+    assert.deepEqual(observed, [paragraph], 'not the table cell: the table scrolls');
+    const wide = () => [...container.querySelectorAll('.mdzip-math-wide')].map((el) => el.dataset.mdzipMath);
+    notify();
+    await waitFor(() => assert.deepEqual(wide(), ['\\rule{50em}{1em}']));
+    column = 1000;
+    notify();
+    await waitFor(() => assert.deepEqual(wide(), []));
+    handle.destroy();
+    assert.equal(observed.length, 0);
+  } finally {
+    delete window.ResizeObserver;
+    container.remove();
+  }
+});
+
 test('find sees a formula once, as drawn', async () => {
   const root = parse(await render('Area $x+y$ end'));
   assert.equal(collectFindText(root).text.replace(/[\s\0]+/g, ' ').trim(), 'Area x+y end');
@@ -163,6 +221,7 @@ test('in the view: styles added once, block marks kept, copies carry the TeX', a
   Object.defineProperty(window.navigator, 'clipboard', {
     value: { writeText: async (text) => { written.push(text); } }, configurable: true
   });
+  document.querySelector('style[data-mdzip-math-styles]')?.remove();
   assert.equal(getMdzipMathStyles(), '');
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -171,9 +230,9 @@ test('in the view: styles added once, block marks kept, copies carry the TeX', a
     markdownExtensions: [mdzipMathExtension()]
   });
   try {
-    await view.open(new TextEncoder().encode('# Sum $a_1$\n\nText $x^2$ end.\n\n$$\ny\n$$\n'), { mode: 'editable', fileName: 'n.md' });
+    await view.open(new TextEncoder().encode('# Sum $a_1$\n\nText $x^2$ end ($z$).\n\n$$\ny\n$$\n'), { mode: 'editable', fileName: 'n.md' });
     const content = container.querySelector('[data-ref="preview-content"]');
-    await waitFor(() => assert.equal(content.querySelectorAll('.mdzip-math').length, 3));
+    await waitFor(() => assert.equal(content.querySelectorAll('.mdzip-math').length, 4));
     assert.equal(document.querySelectorAll('style[data-mdzip-math-styles]').length, 1);
     assert.ok(getMdzipMathStyles().includes('KaTeX_Main'));
     assert.ok(content.querySelector('.mdzip-math-display').hasAttribute('data-mdzip-block'), 'scroll sync can find the block');
@@ -192,7 +251,7 @@ test('in the view: styles added once, block marks kept, copies carry the TeX', a
       return written.at(-1);
     };
     const html = await copy('preview-copy-html');
-    assert.match(html, /Text <span class="mdzip-math">\$x\^2\$<\/span> end\./);
+    assert.match(html, /Text <span class="mdzip-math">\$x\^2\$<\/span> end \(<span class="mdzip-math">\$z\$<\/span>\)\./);
     assert.match(html, /<div class="mdzip-math mdzip-math-display">\$\$y\$\$<\/div>/);
     assert.doesNotMatch(html, /katex/);
 

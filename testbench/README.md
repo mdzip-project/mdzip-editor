@@ -38,7 +38,7 @@ editor has to handle.
 | Copying | Right-click the preview; Ctrl+A, Ctrl+C | See the "Copying" section of the sample; paste into Notepad and Word |
 | Task lists, rules, footnotes | Sample sections | As described in each section |
 | Diagrams | "Diagrams" section | ER and flowchart with right-angle lines; the `layout: dagre` one curved |
-| Math | "Math" section; DevTools Network tab | Formulas drawn in the text's color in both color schemes; the wide one scrolls by itself; prices and `$HOME` stay text; two mistakes show their source and the reason; the outline and copies have the TeX; the math chunk loads only once a document has a formula, and no font or style sheet is requested |
+| Math | "Math" section; DevTools Network tab | Formulas drawn in the text's color in both color schemes; the wide ones scroll by themselves and the page doesn't; punctuation stays with its formula as the preview is resized; prices and `$HOME` stay text; two mistakes show their source and the reason; the outline and copies have the TeX; the math chunk loads only once a document has a formula, and no font or style sheet is requested |
 | Deep link | Link at the end of the sample, or **openPath** | Opens `docs/chapter.md` with "Deep section" at the top |
 | Keep file on reload | Open `docs/chapter.md`, then **Reload, keep file** | Still on `docs/chapter.md`; **Reload, back to entry point** returns to `index.md` |
 | Rename in place | **Rename in place** | Title shows the new name, same file open; a `.md` name is refused (log says `false`) |

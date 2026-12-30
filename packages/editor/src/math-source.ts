@@ -11,6 +11,11 @@ export const MATH_SOURCE_ATTRIBUTE = 'data-mdzip-math';
 /** A drawn formula; not one {@link replaceMathWithMarkdown} already replaced, whose text is right as it is. */
 export const MATH_SELECTOR = `.${MATH_CLASS}[${MATH_SOURCE_ATTRIBUTE}]`;
 
+/** Around an inline formula and the punctuation touching it, so they stay on one line. */
+export const MATH_GLUE_CLASS = 'mdzip-math-glue';
+/** On an inline formula with a part wider than the text column, which scrolls by itself. */
+export const MATH_WIDE_CLASS = 'mdzip-math-wide';
+
 /** A drawn formula as Markdown: `$x$`, or `$$x$$` for a display one. */
 export function mathMarkdown(formula: Element): string {
   const tex = formula.getAttribute(MATH_SOURCE_ATTRIBUTE) ?? '';
@@ -22,8 +27,12 @@ export function replaceMathWithMarkdown(root: ParentNode): void {
   for (const formula of Array.from(root.querySelectorAll(MATH_SELECTOR))) {
     const plain = formula.ownerDocument.createElement(formula.tagName);
     plain.className = formula.className;
+    plain.classList.remove(MATH_WIDE_CLASS);
     plain.textContent = mathMarkdown(formula);
     formula.replaceWith(plain);
+  }
+  for (const glue of Array.from(root.querySelectorAll(`.${MATH_GLUE_CLASS}`))) {
+    glue.replaceWith(...Array.from(glue.childNodes));
   }
 }
 

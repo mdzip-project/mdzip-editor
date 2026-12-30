@@ -130,6 +130,10 @@ One wider than the page scrolls by itself:
 
 $$1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 = 630$$
 
+So does a wide one in text, ($\frac{\text{a fraction with words in it that go on and on, well past the edge of the page}}{\text{something shorter}}$), and the page doesn't.
+
+At any width of the preview, no line starts with the punctuation of a formula: ($a + b$), "$x_1$", $x^2 + y^2 = z^2$; $e^x$. A long one still breaks at its operators: ($a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12} + a_{13} + a_{14} + a_{15} + a_{16} + a_{17} + a_{18} = S$).
+
 Still text: it costs $5 and $10 (US$15), `$HOME`, $HOME/$USER, and \$x\$.
 
 Mistakes show their source and the reason: $\nope{x}$, and

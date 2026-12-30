@@ -1,6 +1,6 @@
-import type { MdzipMarkdownRenderExtension } from './rendering.js';
+import type { MdzipMarkdownRenderExtension, MdzipRenderHandle } from './rendering.js';
 import { sanitizeMdzipHtml } from './rendering.js';
-import { MATH_CLASS, MATH_SELECTOR, MATH_SOURCE_ATTRIBUTE } from './math-source.js';
+import { MATH_CLASS, MATH_GLUE_CLASS, MATH_SELECTOR, MATH_SOURCE_ATTRIBUTE, MATH_WIDE_CLASS } from './math-source.js';
 
 /** The part of KaTeX the extension uses. */
 export interface MdzipKatexApi {
@@ -48,11 +48,28 @@ const DEFINES_MACROS = /\\(?:[gex]?def|let|futurelet|global|long|(?:re)?newcomma
 const KATEX_SANITIZE = { allowSvg: true, allowMathMl: true, unforbidAttr: ['style'] } as const;
 
 const STYLE_ATTRIBUTE = 'data-mdzip-math-styles';
+/** Room for the punctuation glued to an over-wide formula, in its em. */
+const GLUE_ROOM_EM = 2.5;
 const LAYOUT_CSS = `
+.${MATH_GLUE_CLASS} { white-space: nowrap; }
+.${MATH_GLUE_CLASS} .mdzip-math-break { white-space: normal; }
+.${MATH_GLUE_CLASS} .mdzip-math-break::before { content: "\\200b"; }
+.${MATH_GLUE_CLASS} .mdzip-math-break > wbr { display: none; }
+@supports (-moz-appearance: none) {
+  .${MATH_GLUE_CLASS} > .mdzip-math { white-space: normal; }
+  .${MATH_GLUE_CLASS} .mdzip-math-part { white-space: nowrap; }
+  .${MATH_GLUE_CLASS} .mdzip-math-break::before { content: none; }
+  .${MATH_GLUE_CLASS} .mdzip-math-break > wbr { display: inline; }
+}
+.${MATH_WIDE_CLASS} { display: inline-block; max-width: 100%; vertical-align: middle; overflow-x: auto; overflow-y: hidden; }
+.${MATH_GLUE_CLASS} > .${MATH_WIDE_CLASS} { max-width: calc(100% - ${GLUE_ROOM_EM}em); }
 .mdzip-math, .mdzip-math * { box-sizing: content-box; }
 .mdzip-math-display { display: block; margin: 0.7em 0; padding: 0.3em 0; overflow-x: auto; overflow-y: hidden; }
 .mdzip-math-display > .katex-display { margin: 0; }
-@media print { .mdzip-math-display { overflow: visible; break-inside: avoid; } }
+@media print {
+  .mdzip-math-display { overflow: visible; break-inside: avoid; }
+  .${MATH_WIDE_CLASS} { overflow: visible; }
+}
 `;
 
 // What the renderer makes of a formula (see MdzipSyntaxOptions.math) and of a
@@ -60,6 +77,15 @@ const LAYOUT_CSS = `
 // again: there, `<` and `"` can't appear inside an attribute or text as such.
 const BLOCK = /<pre((?: data-mdzip-block="\d+")?)><code class="language-math(?: math-display)?">([^<]*)<\/code><\/pre>/g;
 const SPAN = /<code class="language-math math-(inline|display)">([^<]*)<\/code>/g;
+// An inline formula with the punctuation touching it. Browsers allow a line
+// break on either side of a drawn formula, which would leave a full stop
+// alone on the next line, and a word joiner doesn't prevent it. So the glued
+// run doesn't break at all, except at the marks put between KaTeX's parts (at
+// its operators), where a formula breaks otherwise. Engines disagree on what
+// breaks inside unbreakable text: Chromium and WebKit take a zero-width space
+// from a style sheet, Firefox only a `<wbr>` between unbreakable parts (hence
+// the @supports). Check all three, with a long formula, after changing this.
+const GLUED = /([([{"'\u2018\u201c\u00ab]{0,3})<code class="language-math math-inline">([^<]*)<\/code>([)\]}"'\u2019\u201d\u00bb.,;:!?\u2026%-]{0,3})/g;
 
 function decode(text: string): string {
   return text
@@ -79,6 +105,15 @@ function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   // KaTeX underlines the bad part with combining characters.
   return message.replace(/^KaTeX parse error:\s*/, '').replace(/\u0332/g, '');
+}
+
+/** Wraps each of an inline formula's unbreakable parts, with a mark between them where a line may break. */
+function markBreaks(drawn: string): string {
+  let parts = 0;
+  const marked = drawn.replace(/<span class="(?:katex-)?base">/g, (part) =>
+    `${(parts += 1) > 1 ? '</span><span class="mdzip-math-break"><wbr></span>' : ''}<span class="mdzip-math-part">${part}`);
+  // The last part ends where .katex-html, .katex and .mdzip-math do.
+  return parts ? marked.replace(/(?:<\/span>){3}$/, '</span>$&') : drawn;
 }
 
 function renderFormula(katex: MdzipKatexApi, tex: string, display: boolean, macros: MdzipMathOptions['macros']): string {
@@ -101,6 +136,86 @@ function renderFormula(katex: MdzipKatexApi, tex: string, display: boolean, macr
   });
   // The TeX is in our own attribute; the sanitizer would turn this copy into text.
   return sanitizeMdzipHtml(html.replace(/<annotation\b[^>]*>[^<]*<\/annotation>/g, ''), [KATEX_SANITIZE]);
+}
+
+/** The element whose width a formula's line has: its nearest ancestor that isn't inline. */
+function lineBox(formula: Element, view: Window): Element | null {
+  let element = formula.parentElement;
+  while (element && /^(?:inline|contents)/.test(view.getComputedStyle(element).display)) {
+    element = element.parentElement;
+  }
+  return element;
+}
+
+/**
+ * Makes each inline formula with an unbreakable part wider than the text
+ * column scroll by itself, so it doesn't widen the page. Only those: a scroll
+ * area doesn't sit on the text's baseline. Checks again when the column's
+ * size changes. A table scrolls as a whole already, so its cells are left out.
+ */
+function watchWideFormulas(container: HTMLElement): MdzipRenderHandle | undefined {
+  const view = container.ownerDocument.defaultView;
+  const boxes = new Map<Element, HTMLElement[]>();
+  if (!view?.ResizeObserver) {
+    return undefined;
+  }
+  for (const formula of Array.from(container.querySelectorAll<HTMLElement>(`${MATH_SELECTOR}:not(.${MATH_CLASS}-display)`))) {
+    const box = formula.closest('table') ? null : lineBox(formula, view);
+    if (!box) {
+      continue;
+    }
+    const formulas = boxes.get(box);
+    if (formulas) {
+      formulas.push(formula);
+    } else {
+      boxes.set(box, [formula]);
+    }
+  }
+  if (boxes.size === 0) {
+    return undefined;
+  }
+
+  const changed = new Set<Element>();
+  let frame = 0;
+  const update = (): void => {
+    frame = 0;
+    const wide = new Map<HTMLElement, boolean>();
+    // All reads, then all writes.
+    for (const box of changed) {
+      const style = view.getComputedStyle(box);
+      const room = box.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      for (const formula of room > 0 ? boxes.get(box) ?? [] : []) {
+        const glued = formula.parentElement?.classList.contains(MATH_GLUE_CLASS);
+        const limit = room - (glued ? GLUE_ROOM_EM * (parseFloat(view.getComputedStyle(formula).fontSize) || 16) : 0);
+        // KaTeX's unbreakable parts (`.base` before 0.18). They keep their
+        // width inside a scroll area, so this doesn't flip back and forth.
+        const parts = Array.from(formula.querySelectorAll<HTMLElement>('.katex-html .katex-base, .katex-html .base'));
+        wide.set(formula, parts.some((part) => part.offsetWidth > Math.ceil(limit)));
+      }
+    }
+    changed.clear();
+    wide.forEach((isWide, formula) => formula.classList.toggle(MATH_WIDE_CLASS, isWide));
+  };
+  const check = (targets: Iterable<Element>): void => {
+    for (const target of targets) {
+      changed.add(target);
+    }
+    // Not in the observer's own callback: changing a box there is reported as an error.
+    frame ||= view.requestAnimationFrame(update);
+  };
+  const observer = new view.ResizeObserver((entries) => check(entries.map((entry) => entry.target)));
+  boxes.forEach((_formulas, box) => observer.observe(box));
+  // A font that arrives later can change a formula's width but not its box's size.
+  const fonts = container.ownerDocument.fonts;
+  const onFonts = (): void => check(boxes.keys());
+  fonts?.addEventListener('loadingdone', onFonts);
+  return {
+    destroy() {
+      observer.disconnect();
+      fonts?.removeEventListener('loadingdone', onFonts);
+      view.cancelAnimationFrame(frame);
+    }
+  };
 }
 
 /**
@@ -159,6 +274,16 @@ export function mdzipMathExtension(options: MdzipMathOptions = {}): MdzipMarkdow
     };
     return html
       .replace(BLOCK, (_match, attributes: string, tex: string) => formula(tex, true, 'div', attributes))
+      .replace(GLUED, (match, before: string, tex: string, after: string) => {
+        if (!before && !after) {
+          return match;
+        }
+        const drawn = formula(tex, false, 'span');
+        // A formula that ends a line itself has markup between its parts that must stay as it is.
+        return /class="[^"]*\b(?:katex-)?newline\b/.test(drawn)
+          ? before + drawn + after
+          : `<span class="${MATH_GLUE_CLASS}">${before}${markBreaks(drawn)}${after}</span>`;
+      })
       .replace(SPAN, (_match, kind: string, tex: string) => formula(tex, kind === 'display', 'span'));
   }
 
@@ -189,6 +314,7 @@ export function mdzipMathExtension(options: MdzipMathOptions = {}): MdzipMarkdow
         style.textContent = library.css + LAYOUT_CSS;
         (doc.head ?? doc.documentElement).appendChild(style);
       }
+      return watchWideFormulas(container);
     },
     // Formulas take the text's color.
     updateColorScheme() {}
