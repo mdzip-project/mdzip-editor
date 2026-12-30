@@ -1,7 +1,8 @@
-// Test bench page: the editor built from this repo, with the Mermaid extension
-// and buttons for the API-only features. Bundled by build.mjs.
+// Test bench page: the editor built from this repo, with the Mermaid and
+// math extensions and buttons for the API-only features. Bundled by build.mjs.
 import { MdzipWorkspaceView } from '@mdzip/editor';
 import { mdzipMermaidExtension } from '@mdzip/editor/mermaid';
+import { mdzipMathExtension } from '@mdzip/editor/math';
 
 const $ = (id) => document.getElementById(id);
 const log = (text) => {
@@ -25,7 +26,7 @@ const view = new MdzipWorkspaceView($('app'), {
   progressiveTextRendering: progressive,
   outline: { position: outlineLeft ? 'left' : 'right' },
   onOutlineWidthChanged: (width) => log(`onOutlineWidthChanged(${width})`),
-  markdownExtensions: [mdzipMermaidExtension()],
+  markdownExtensions: [mdzipMermaidExtension(), mdzipMathExtension()],
   onColorSchemePreferenceChanged: (preference) => log(`onColorSchemePreferenceChanged('${preference}')`),
   onPreviewWidthChanged: (width) => log(`onPreviewWidthChanged('${width}')`),
   // Logged only: the built-in behavior (open the file, scroll, open the website) still runs.

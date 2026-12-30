@@ -149,6 +149,7 @@ import {
   setFindHighlights,
   type FindText
 } from './preview-find.js';
+import { MATH_SELECTOR, mathMarkdown, replaceMathWithMarkdown, textWithMath } from './math-source.js';
 import { isMdzipVideoPath, MDZIP_BLOCK_ATTRIBUTE, parseMdzipMediaTime, stripMdzipBlockMarks } from '@mdzip/renderer';
 import {
   holdPreviewMediaSources,
@@ -1942,15 +1943,24 @@ const PLAIN_TEXT_SKIP_SELECTOR = `${PREVIEW_CHROME_REMOVE_SELECTOR},style,script
 /**
  * The text of rendered preview markup for a plain-text copy: the document's
  * own text, without style or script contents, drawn diagrams or the editor's
- * chrome. Walks the DOM (no clone), so it's cheap on a large live preview.
+ * chrome. A formula is its Markdown (`$x$`). Walks the DOM (no clone), so
+ * it's cheap on a large live preview.
  */
 function previewPlainText(root: Element): string {
   const parts: string[] = [];
   // NodeFilter: SHOW_ELEMENT | SHOW_TEXT; FILTER_ACCEPT 1, REJECT 2 (skips the subtree), SKIP 3.
   const walker = root.ownerDocument.createTreeWalker(root, 0x1 | 0x4, {
-    acceptNode: (node) => node.nodeType === 1
-      ? ((node as Element).matches(PLAIN_TEXT_SKIP_SELECTOR) ? 2 : 3)
-      : 1
+    acceptNode: (node) => {
+      if (node.nodeType !== 1) {
+        return 1;
+      }
+      if ((node as Element).matches(MATH_SELECTOR)) {
+        // Nodes are visited in order, so this lands between the texts around it.
+        parts.push(mathMarkdown(node as Element));
+        return 2;
+      }
+      return (node as Element).matches(PLAIN_TEXT_SKIP_SELECTOR) ? 2 : 3;
+    }
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     parts.push((node as Text).data);
@@ -3944,7 +3954,7 @@ export class MdzipWorkspaceView {
       && !this.chunkedRenderState?.mounting
       && this.markdownExtensions.every((extension) =>
         !!extension.updateColorScheme
-        || !(extension.transformMarkdown || extension.transformHtml || extension.mount));
+        || !(extension.transformMarkdown || extension.transformHtml || extension.finishHtml || extension.mount));
   }
 
   /**
@@ -7789,7 +7799,7 @@ export class MdzipWorkspaceView {
       const level = Number(element.tagName[1]);
       // Only the document's own headings: not the footnotes section's label, say.
       if (!levels.has(level) || !element.id.startsWith(MDZIP_HEADING_ID_PREFIX)) continue;
-      const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const text = textWithMath(element).replace(/\s+/g, ' ').trim();
       if (text) {
         headings.push({ id: element.id.slice(MDZIP_HEADING_ID_PREFIX.length), text, level, element });
       }
@@ -9425,6 +9435,7 @@ export class MdzipWorkspaceView {
       image.setAttribute('alt', card.getAttribute('data-mdzip-alt') ?? '');
       card.replaceWith(image);
     }
+    replaceMathWithMarkdown(container);
     const text = previewPlainText(container);
     for (const element of Array.from(container.querySelectorAll(`[${MDZIP_BLOCK_ATTRIBUTE}]`))) {
       element.removeAttribute(MDZIP_BLOCK_ATTRIBUTE);
@@ -9819,8 +9830,15 @@ export class MdzipWorkspaceView {
         else setTimeout(resolve, 0);
       });
     }
-    // The split view's block marks are for this page only.
-    return stripMdzipBlockMarks(html);
+    // The split view's block marks and drawn formulas are for this page only.
+    const portable = stripMdzipBlockMarks(html);
+    if (!portable.includes('class="mdzip-math')) {
+      return portable;
+    }
+    const template = this.elPreviewContent.ownerDocument.createElement('template');
+    template.innerHTML = portable;
+    replaceMathWithMarkdown(template.content);
+    return template.innerHTML;
   }
 
   /**

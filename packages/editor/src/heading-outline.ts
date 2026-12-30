@@ -15,6 +15,7 @@
  * variables for colors, so themes can restyle it.
  */
 import { slugifyMdzipHeading } from '@mdzip/renderer';
+import { textWithMath } from './math-source.js';
 
 export interface MdzipOutlineHeading {
   id: string;
@@ -92,7 +93,7 @@ export function collectMdzipOutlineHeadings(
   const doc = (root as Node).ownerDocument ?? (root as Document);
   const headings: MdzipOutlineHeading[] = [];
   for (const element of Array.from(root.querySelectorAll<HTMLElement>(selector))) {
-    const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const text = textWithMath(element).replace(/\s+/g, ' ').trim();
     if (!text) continue;
     if (!element.id) {
       const base = slugifyMdzipHeading(text) || 'section';

@@ -616,7 +616,7 @@ const manifestRenderer: MdzipEntryRenderer = {
 
 const view = new MdzipWorkspaceView(container, {
   markdownRenderer,                  // optional full renderer replacement
-  markdownExtensions: [mermaidExt],  // transformMarkdown/transformHtml/mount
+  markdownExtensions: [mermaidExt],  // transformMarkdown/transformHtml/finishHtml/mount
   entryRenderers: [manifestRenderer]
 });
 ```
@@ -634,7 +634,9 @@ An extension whose `transformHtml` emits markup the default policy would strip
 `sanitize` contribution (`MdzipSanitizeContribution`), merged into the single
 DOMPurify pass. Keep contributions minimal — they widen the policy for the
 whole preview, since the extension output and surrounding markdown HTML are
-sanitized together.
+sanitized together. An extension that swaps a marker for its own finished
+markup can use `finishHtml` instead, which runs after sanitizing and leaves the
+policy alone; it must sanitize what it inserts.
 
 Switching between light and dark keeps the rendered preview: the root's theme
 class re-colors it through CSS, and nothing is re-rendered or moves. An
@@ -694,6 +696,65 @@ A layout the diagram declares itself (frontmatter `config: layout: dagre`, or an
 The layout engine loads lazily, the first time an ER diagram needs it, and is
 registered once. On Mermaid 12 neither option is needed.
 If it fails to load, diagrams keep mermaid's default layout.
+
+### Math
+
+Draw LaTeX formulas with the optional extension from the `@mdzip/editor/math`
+entrypoint: `$x$` and `$$x$$` in text, `$$` blocks on one or more lines, and
+fenced ` ```math ` blocks, as on GitHub (`` $`x`$ `` works too).
+
+```ts
+import { mdzipMathExtension } from '@mdzip/editor/math';
+
+const view = new MdzipWorkspaceView(container, {
+  markdownExtensions: [mdzipMathExtension()]
+});
+```
+
+There is nothing else to install: [KaTeX](https://katex.org), its style sheet
+and its fonts are one module, `@mdzip/editor/math-library` (640 KB, 344 KB
+compressed), imported the first time a document has a formula. It makes no
+network requests. The page's content security policy must allow
+`style-src 'unsafe-inline'`, which the editor needs anyway, and
+`font-src data:`; without the fonts, formulas are legible but badly spaced.
+
+**What counts as a formula.** The opening `$` can't follow a letter, digit or
+`$`, and has no space after it; the next `$` closes it, with no space before
+it and no letter or digit after it. So "$5 and $10" and `$HOME/$USER` are
+text. Write `\$` for a dollar sign that would be taken for a formula. A `$$`
+block can't contain a blank line, and formulas inside raw HTML blocks aren't
+recognized.
+
+**Options.** `macros` adds commands to every formula
+(`{ '\\RR': '\\mathbb{R}' }`). `loadMath` supplies `{ katex, css }` for a host
+that can't load a module chunk on demand, such as a page with one classic
+script. Bundle the library as a second script and load that:
+
+```js
+// build script: the page's script leaves the library out, and math.min.js
+// sets window.mdzipMath to it.
+await build({ entryPoints: ['page.js'], bundle: true, format: 'iife', outfile: 'out/page.js',
+  external: ['./math-library.js'] });
+await build({ entryPoints: ['@mdzip/editor/math-library'], bundle: true, format: 'iife',
+  globalName: 'mdzipMath', outfile: 'out/math.min.js' });
+```
+
+```js
+// page.js: loadScript() adds a <script> element and waits for it.
+mdzipMathExtension({ loadMath: () => loadScript('math.min.js').then(() => window.mdzipMath) })
+```
+
+**Untrusted documents.** The document is sanitized as strictly as without the
+extension; formulas are drawn afterwards, and KaTeX's output is sanitized on
+its own. KaTeX's `trust` is off, so a formula can't add links, images or
+attributes, and its length, sizes and macro expansion are limited. One that
+KaTeX can't read shows its source and the reason.
+
+**Copying, printing, exporting.** Copies have a formula's Markdown (`$x$`),
+since KaTeX's markup is no use without its style sheet. A host that builds a
+print or HTML document from the preview's DOM must add
+`getMdzipMathStyles()` to it in a `<style>` element. The rendered diff and
+merge views show formulas as text.
 
 ### Front matter
 
