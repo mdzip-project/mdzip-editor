@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [2.10.1] - 2026-12-31
+
+Also publishes `@mdzip/renderer` 0.3.1, which has the fix.
 
 ### Fixed
 - **Footnotes keep their numbers and notes in the preview.** In a long document, which the preview draws in parts, footnotes could be numbered 7 and 8 instead of 1 and 2 after the document was drawn again, as it is while you type. With another document drawn in between, they could show that one's notes. In `@mdzip/renderer`, the same happened to tokens from `tokenizeMdzipMarkdown()` rendered after another call to it.
