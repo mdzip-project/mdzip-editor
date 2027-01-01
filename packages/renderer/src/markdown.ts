@@ -556,6 +556,24 @@ export function walkMdzipTokens(tokens: Token[], callback: (token: Token) => unk
   visit(tokens);
 }
 
+interface FootnoteItem {
+  refs: { id: string }[];
+}
+
+/**
+ * Numbers a document's footnotes from 1, in the order of the section at its
+ * end. The extension counts references as it lexes, and starts over only when
+ * it renders one, so a document lexed again before its references were
+ * rendered (the editor's preview renders in parts) would count on from there.
+ */
+function numberFootnotes(items: readonly FootnoteItem[] = []): void {
+  items.forEach((item, index) => {
+    for (const ref of item.refs) {
+      ref.id = String(index + 1);
+    }
+  });
+}
+
 /**
  * `marked.lexer()` plus the extensions' `walkTokens` hooks, which marked only
  * runs inside `parse()`. The footnote extension needs its hook to move the
@@ -578,6 +596,12 @@ function lexMarkdown(markdown: string, syntax: MdzipSyntaxOptions): TokensList {
   // Drop both leftovers so token positions (and chunking) are as before.
   for (let i = tokens.length - 1; i >= 0; i -= 1) {
     const token = tokens[i] as Token & { items?: unknown[] };
+    if (token.type === 'footnotes') {
+      numberFootnotes(token.items as FootnoteItem[] | undefined);
+      // The extension reuses one section token for every document it lexes, so
+      // the next one would replace this one's notes.
+      tokens[i] = { ...token };
+    }
     const emptySection = token.type === 'footnotes' && !token.items?.length;
     const placeholder = i === 0 && token.type === 'space' && token.raw === '';
     if (emptySection || placeholder) {

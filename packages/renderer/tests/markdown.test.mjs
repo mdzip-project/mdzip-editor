@@ -143,3 +143,22 @@ test('the sanitizer drops block marks unless they are allowed', () => {
   assert.doesNotMatch(sanitizeMdzipHtml(html, []), /data-mdzip-block/);
   assert.match(sanitizeMdzipHtml(html, [{ addAttr: [MDZIP_BLOCK_ATTRIBUTE] }]), /<h1 (data-mdzip-block="0" id="a"|id="a" data-mdzip-block="0")>/);
 });
+
+test('footnotes are numbered from 1 however often a document was read before', () => {
+  const markdown = 'One.[^a] Two.[^b] One again.[^a]\n\n[^a]: First, see also.[^c]\n[^b]: Second.\n[^c]: Third.\n';
+  const numbers = (html) => [...html.matchAll(/<sup><a[^>]*>([^<]*)<\/a><\/sup>/g)].map((match) => match[1]);
+  const expected = numbers(parseMdzipTokens(tokenizeMdzipMarkdown(markdown)));
+  assert.deepEqual(expected.slice(0, 3), ['1', '2', '1']);
+
+  // The editor's preview renders a long document in parts, and can read it
+  // again before it gets to a footnote.
+  tokenizeMdzipMarkdown(markdown);
+  tokenizeMdzipMarkdown(markdown);
+  const tokens = tokenizeMdzipMarkdown(markdown);
+  const other = tokenizeMdzipMarkdown('Another document.[^x]\n\n[^x]: Its note.\n');
+  const html = parseMdzipTokens(tokens);
+  assert.deepEqual(numbers(html), expected);
+  assert.match(html, /<li id="footnote-b">\n<p>Second\./);
+  assert.doesNotMatch(html, /Its note/);
+  assert.deepEqual(numbers(parseMdzipTokens(other)), ['1']);
+});

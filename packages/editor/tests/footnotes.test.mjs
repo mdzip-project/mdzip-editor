@@ -105,6 +105,35 @@ test('a footnote target in an unmounted progressive chunk is reachable', async (
   }
 });
 
+test('footnotes keep their numbers and notes when a long document is opened again, or another one is', async () => {
+  const filler = Array.from({ length: 800 }, (_, i) => `Paragraph number ${i} with a little padding text so each block has real weight.\n\n`).join('');
+  const source = `${filler}The end.[^end] Really.[^really]\n\n[^end]: The very last note.\n[^really]: Another.\n`;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const view = new MdzipWorkspaceView(container, {
+    controls: 'standalone-editor',
+    initialLayout: 'preview',
+    initialColorScheme: 'light',
+    progressiveTextRendering: true
+  });
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      await view.open(new TextEncoder().encode(source), { mode: 'read-only', fileName: `notes-${i}.md` });
+      await view.whenRendered();
+    }
+    // Some other document, rendered while this one's footnotes aren't yet.
+    defaultSafeMarkdownRenderer.render('Elsewhere.[^x]\n\n[^x]: Not this one.\n');
+    assert.equal(await view.scrollToAnchor('footnote-end'), true);
+    const preview = container.querySelector('[data-ref="preview-content"]');
+    assert.deepEqual([...preview.querySelectorAll('sup > a[href^="#footnote-"]')].map((a) => a.textContent), ['1', '2']);
+    assert.match(preview.querySelector('#footnote-end').textContent, /The very last note/);
+    assert.equal(preview.querySelector('#footnote-x'), null);
+  } finally {
+    view.destroy();
+    container.remove();
+  }
+});
+
 test("rendering does not use marked's quadratic token walk", () => {
   // marked's own walkTokens concatenates an array per token, which is
   // quadratic in the token count (about 13s on a large chat export); the
