@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [2.10.0] - 2026-12-31
 
-Needs a new `@mdzip/renderer` too.
+Also publishes `@mdzip/renderer` 0.3.0, which this version needs.
 
 ### Added
 - **Math.** LaTeX formulas can be drawn in the preview with KaTeX: `$x$` in text, `$$x$$` on one line or several, and ` ```math ` blocks, as on GitHub. Prices, `$HOME` and other dollar signs stay text. Turn it on with the new `mdzipMathExtension()` from `@mdzip/editor/math`, in `markdownExtensions`. KaTeX and its fonts (640 KB, 344 KB compressed) are built in, and load only when a document has a formula, with nothing requested from another site; `loadMath` lets a host supply its own copy. Formulas follow the color scheme and the text size, punctuation stays on a formula's line, and a formula wider than the page scrolls by itself. A mistake in a formula shows its source and the reason. Copies and the outline have a formula's TeX. A formula can't add links, images or attributes, and its length, size and macro expansion are limited. For a print or HTML document made from the preview, `getMdzipMathStyles()` gives the style sheet formulas need. The rendered diff still shows formulas as text.
