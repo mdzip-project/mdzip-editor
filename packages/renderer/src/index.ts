@@ -27,6 +27,7 @@ export type {
   MdzipMarkdownOptions,
   MdzipParseOptions,
   MdzipSanitizeContribution,
+  MdzipSyntaxOptions,
   Token,
   Tokens,
   TokensList

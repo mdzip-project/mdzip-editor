@@ -22,7 +22,11 @@ export const FIND_SKIP_SELECTOR = [
   '.mdzip-video-frame-card',
   '.mdzip-video-bar',
   // A Mermaid diagram's source, before and instead of the drawing.
-  'code.language-mermaid'
+  'code.language-mermaid',
+  // A formula's MathML, for screen readers only: the same text as the drawn
+  // one. And KaTeX's zero-width spacers.
+  '.katex-mathml',
+  '.katex .vlist-s'
 ].join(',');
 
 // Elements that start a new run of text: a match doesn't cross from one into another.

@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify';
 import { Marked, type Token, type Tokens, type TokensList } from 'marked';
 import markedFootnote from 'marked-footnote';
 import hljs from './highlight-core.js';
+import { findMathBlockStart, maskMathSpans, matchMathBlock, matchMathSpan } from './math-syntax.js';
 
 export type { Token, Tokens, TokensList };
 
@@ -79,6 +80,11 @@ export interface MdzipSanitizeContribution {
    * SVG before injecting it.
    */
   allowSvg?: boolean;
+  /**
+   * Enable DOMPurify's `mathMl` profile so MathML survives. DOMPurify leaves
+   * out the elements that can carry other markup (`annotation-xml`, `maction`).
+   */
+  allowMathMl?: boolean;
   /** Extra element names to allow beyond the default policy. */
   addTags?: readonly string[];
   /** Extra attribute names to allow beyond the default policy. */
@@ -95,12 +101,17 @@ function lower(value: string): string {
 
 function buildSanitizeOptions(contributions: readonly MdzipSanitizeContribution[]) {
   const allowSvg = contributions.some((contribution) => contribution.allowSvg);
+  const allowMathMl = contributions.some((contribution) => contribution.allowMathMl);
   const addTags = [...new Set(contributions.flatMap((contribution) => contribution.addTags ?? []))];
   const addAttr = ['class', ...new Set(contributions.flatMap((contribution) => contribution.addAttr ?? []))];
   const unforbidTags = new Set(contributions.flatMap((contribution) => contribution.unforbidTags ?? []).map(lower));
   const unforbidAttr = new Set(contributions.flatMap((contribution) => contribution.unforbidAttr ?? []).map(lower));
   return {
-    USE_PROFILES: allowSvg ? { html: true, svg: true, svgFilters: true } : { html: true },
+    USE_PROFILES: {
+      html: true,
+      ...(allowSvg ? { svg: true, svgFilters: true } : {}),
+      ...(allowMathMl ? { mathMl: true } : {})
+    },
     ADD_TAGS: addTags,
     ADD_ATTR: addAttr,
     FORBID_TAGS: BASE_FORBID_TAGS.filter((tag) => !unforbidTags.has(tag)),
@@ -456,6 +467,50 @@ const marked = new Marked({
 // superscript links to a footnotes section at the end, with back-links.
 marked.use(markedFootnote());
 
+// Formulas. Off unless a call to lexMarkdown() asks for them: lexing is
+// synchronous, so a flag for its duration is enough. (A second Marked would
+// need its own footnote extension, whose numbering only works when the same
+// instance lexes and renders.)
+let mathEnabled = false;
+
+/** An inline formula, or (`mdzipMathBlock`) a `$$` block. `text` is the TeX. */
+type MathToken = Tokens.Generic & { text: string; display?: boolean };
+
+function mathCode(tex: string, display: boolean): string {
+  return `<code class="language-math ${display ? 'math-display' : 'math-inline'}">${escapeHtml(tex)}</code>`;
+}
+
+marked.use({
+  hooks: {
+    emStrongMask: (source: string) => (mathEnabled ? maskMathSpans(source) : source)
+  },
+  extensions: [
+    {
+      name: 'mdzipMathBlock',
+      level: 'block',
+      start: (source: string) => (mathEnabled ? findMathBlockStart(source) : undefined),
+      tokenizer(source: string) {
+        const block = mathEnabled ? matchMathBlock(source) : null;
+        return block ? { type: 'mdzipMathBlock', raw: block.raw, text: block.tex } : undefined;
+      },
+      renderer: (token) => `<pre>${mathCode((token as MathToken).text, true)}</pre>\n`
+    },
+    {
+      name: 'mdzipMath',
+      level: 'inline',
+      start: (source: string) => {
+        const at = mathEnabled ? source.indexOf('$') : -1;
+        return at >= 0 ? at : undefined;
+      },
+      tokenizer(source: string, tokens: Token[]) {
+        const span = mathEnabled ? matchMathSpan(source, () => tokens.at(-1)?.raw.slice(-2) ?? '') : null;
+        return span ? { type: 'mdzipMath', raw: span.raw, text: span.tex, display: span.display } : undefined;
+      },
+      renderer: (token) => mathCode((token as MathToken).text, (token as MathToken).display === true)
+    }
+  ]
+});
+
 /**
  * Calls `callback` on every token, depth first, in the same order as marked's
  * own `walkTokens` (table cells, list items, extension child tokens, then
@@ -506,8 +561,14 @@ export function walkMdzipTokens(tokens: Token[], callback: (token: Token) => unk
  * runs inside `parse()`. The footnote extension needs its hook to move the
  * footnotes section to the end and reset its per-document state.
  */
-function lexMarkdown(markdown: string): TokensList {
-  const tokens = marked.lexer(markdown);
+function lexMarkdown(markdown: string, syntax: MdzipSyntaxOptions): TokensList {
+  let tokens: TokensList;
+  mathEnabled = syntax.math === true && markdown.includes('$');
+  try {
+    tokens = marked.lexer(markdown);
+  } finally {
+    mathEnabled = false;
+  }
   const walkTokens = marked.defaults.walkTokens;
   if (walkTokens) {
     walkMdzipTokens(tokens, walkTokens);
@@ -526,13 +587,26 @@ function lexMarkdown(markdown: string): TokensList {
   return tokens;
 }
 
+/** Markdown syntax that is off by default. */
+export interface MdzipSyntaxOptions {
+  /**
+   * Recognize formulas: `$x$`, `` $`x`$ `` and `$$x$$` in text, and `$$`
+   * blocks. Like ` ```math ` fences (which need no option), they render as
+   * code for a math library to pick up:
+   * `<code class="language-math math-inline">` in text, and
+   * `<pre><code class="language-math math-display">` for a block. Default
+   * `false`: dollar signs are text.
+   */
+  math?: boolean;
+}
+
 /**
  * Lexes Markdown into top-level block tokens with heading ids assigned, for
  * callers that render it in parts (see {@link parseMdzipTokens}). The tokens
  * tile the source: their `raw` strings joined give back the whole input.
  */
-export function tokenizeMdzipMarkdown(markdown: string): TokensList {
-  const tokens = lexMarkdown(markdown);
+export function tokenizeMdzipMarkdown(markdown: string, syntax: MdzipSyntaxOptions = {}): TokensList {
+  const tokens = lexMarkdown(markdown, syntax);
   assignMdzipHeadingIds(tokens);
   return tokens;
 }
@@ -612,7 +686,7 @@ export function rewriteMdzipLinks(tokens: Token[], resolve: (href: string) => st
   });
 }
 
-export interface MdzipMarkdownOptions extends MdzipFinishOptions {
+export interface MdzipMarkdownOptions extends MdzipFinishOptions, MdzipSyntaxOptions {
   /**
    * Sanitize with the MDZip DOMPurify policy. Default `true`. Turn it off only
    * for Markdown you trust: raw HTML in it reaches the output unchanged.
@@ -632,7 +706,7 @@ export interface MdzipMarkdownOptions extends MdzipFinishOptions {
  * client-side renderer; sanitized unless `sanitize: false`.
  */
 export function renderMdzipMarkdown(markdown: string, options: MdzipMarkdownOptions = {}): string {
-  const tokens = tokenizeMdzipMarkdown(markdown);
+  const tokens = tokenizeMdzipMarkdown(markdown, options);
   if (options.resolveLink) {
     rewriteMdzipLinks(tokens, options.resolveLink);
   }

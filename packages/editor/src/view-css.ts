@@ -2262,6 +2262,38 @@ export const WORKSPACE_CSS = `
   word-break: break-word;
 }
 
+/* A formula KaTeX couldn't draw: its source, and why. */
+.mdzip-root .preview-content .mdzip-math-error {
+  color: var(--mdzip-error-color, #b03030);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mdzip-root.mdzip-theme-dark .preview-content .mdzip-math-error {
+  color: var(--mdzip-error-color, #f08080);
+}
+
+.mdzip-root .preview-content div.mdzip-math-error {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border-radius: 6px;
+  border: 1px solid var(--mdzip-error-border-color, rgba(220, 70, 70, 0.5));
+  background: var(--mdzip-error-background-color, rgba(220, 70, 70, 0.08));
+}
+
+.mdzip-root .preview-content div.mdzip-math-error > code {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+.mdzip-root .preview-content div.mdzip-math-error > small {
+  display: block;
+  margin-top: 0.5em;
+}
+
 /* The manifest as a form (View layout of manifest.json). */
 .mdzip-root .mdzip-manifest-form {
   max-width: 640px;

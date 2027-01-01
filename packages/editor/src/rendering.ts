@@ -7,11 +7,12 @@ import {
   sanitizeMdzipHtml as sanitizeWithRendererPolicy,
   tokenizeMdzipMarkdown,
   type MdzipSanitizeContribution,
+  type MdzipSyntaxOptions,
   type Token,
   type TokensList
 } from '@mdzip/renderer';
 
-export type { Token, TokensList, MdzipSanitizeContribution };
+export type { Token, TokensList, MdzipSanitizeContribution, MdzipSyntaxOptions };
 export {
   assignMdzipHeadingIds,
   collectMdzipHeadingIds,
@@ -119,11 +120,11 @@ export interface MdzipChunkRenderInfo {
  * Composable extension over the default markdown pipeline:
  *
  *   markdown -> transformMarkdown* -> renderer -> transformHtml*
- *            -> sanitize -> DOM insertion -> mount*
+ *            -> sanitize -> finishHtml* -> DOM insertion -> mount*
  *
  * `transformMarkdown`/`transformHtml` outputs pass through sanitization, so
- * they cannot inject unsafe markup. `mount()` runs against the live preview
- * DOM and is privileged host code.
+ * they cannot inject unsafe markup. `finishHtml()` and `mount()` come after
+ * it and are privileged host code.
  */
 export interface MdzipMarkdownRenderExtension {
   name: string;
@@ -134,6 +135,12 @@ export interface MdzipMarkdownRenderExtension {
    * across all registered extensions. See {@link MdzipSanitizeContribution}.
    */
   sanitize?: MdzipSanitizeContribution;
+
+  /**
+   * Markdown syntax this extension needs that is off by default, such as
+   * `$…$` formulas. Only the default renderer has it.
+   */
+  syntax?: MdzipSyntaxOptions;
 
   transformMarkdown?(
     markdown: string,
@@ -152,6 +159,19 @@ export interface MdzipMarkdownRenderExtension {
     html: string,
     context: MdzipMarkdownRenderContext,
     chunk?: MdzipChunkRenderInfo
+  ): string | Promise<string>;
+
+  /**
+   * Changes the HTML after it was sanitized; what it returns is inserted as
+   * is. For replacing a marker with markup the document itself isn't allowed
+   * to have (a formula's inline styles, say), so the policy for the document
+   * stays strict where a {@link sanitize} contribution would relax it for the
+   * whole render. Only insert markup made or sanitized here, and don't parse
+   * and re-serialize the rest: that can undo the sanitizing.
+   */
+  finishHtml?(
+    html: string,
+    context: MdzipMarkdownRenderContext
   ): string | Promise<string>;
 
   mount?(
@@ -262,8 +282,8 @@ export interface MdzipRenderResult {
   html: string;
 }
 
-function renderDefaultMarkdownUnsanitized(markdown: string): string {
-  return parseMdzipTokens(tokenizeMdzipMarkdown(markdown));
+function renderDefaultMarkdownUnsanitized(markdown: string, syntax: MdzipSyntaxOptions): string {
+  return parseMdzipTokens(tokenizeMdzipMarkdown(markdown, syntax));
 }
 
 export const defaultSafeMarkdownRenderer: MdzipMarkdownRenderer = {
@@ -313,6 +333,19 @@ export class MdzipRenderingService {
     return this.renderer === defaultSafeMarkdownRenderer;
   }
 
+  private get syntax(): MdzipSyntaxOptions {
+    return { math: this.extensions.some((ext) => ext.syntax?.math === true) };
+  }
+
+  private finish(value: string | Promise<string>, context: MdzipMarkdownRenderContext): string | Promise<string> {
+    for (const ext of this.extensions) {
+      if (ext.finishHtml) {
+        value = chainRenderStage(value, (html) => ext.finishHtml!(html, context), context.signal);
+      }
+    }
+    return value;
+  }
+
   /**
    * Legacy synchronous render. Behavior is unchanged: the configured
    * renderer's output is returned as-is (the default renderer sanitizes
@@ -334,7 +367,7 @@ export class MdzipRenderingService {
   /**
    * Full extension pipeline:
    *
-   *   transformMarkdown* -> renderer -> transformHtml* -> sanitize
+   *   transformMarkdown* -> renderer -> transformHtml* -> sanitize -> finishHtml*
    *
    * Returns a plain string when every stage is synchronous, so the common
    * no-extensions path costs no microtask hop. Exactly one DOMPurify pass
@@ -348,6 +381,9 @@ export class MdzipRenderingService {
     context: MdzipMarkdownRenderContext
   ): string | Promise<string> {
     const htmlTransforms = this.extensions.filter((ext) => ext.transformHtml);
+    const syntax = this.syntax;
+    const usesDefaultParser = this.renderer === defaultSafeMarkdownRenderer
+      && (htmlTransforms.length > 0 || syntax.math === true);
     let value: string | Promise<string> = markdown;
 
     for (const ext of this.extensions) {
@@ -357,10 +393,10 @@ export class MdzipRenderingService {
     }
 
     value = chainRenderStage(value, (md) => {
-      if (this.renderer === defaultSafeMarkdownRenderer && htmlTransforms.length > 0) {
+      if (usesDefaultParser) {
         // Render unsanitized so the single DOMPurify pass runs after the
         // transformHtml stage instead of twice.
-        return renderDefaultMarkdownUnsanitized(md);
+        return renderDefaultMarkdownUnsanitized(md, syntax);
       }
       return this.renderer.render(md, context);
     }, context.signal);
@@ -369,14 +405,14 @@ export class MdzipRenderingService {
       value = chainRenderStage(value, (html) => ext.transformHtml!(html, context), context.signal);
     }
 
-    const skipSanitize = htmlTransforms.length === 0 && this.renderer.sanitizesOutput === true;
+    const skipSanitize = !usesDefaultParser && htmlTransforms.length === 0 && this.renderer.sanitizesOutput === true;
     if (!skipSanitize) {
       const contributions = this.extensions
         .map((ext) => ext.sanitize)
         .filter((contribution): contribution is MdzipSanitizeContribution => contribution !== undefined);
       value = chainRenderStage(value, (html) => sanitizeMdzipHtml(html, contributions), context.signal);
     }
-    return value;
+    return this.finish(value, context);
   }
 
   /**
@@ -411,15 +447,15 @@ export class MdzipRenderingService {
         if (context.signal.aborted) {
           throw createAbortError();
         }
-        return tokenizeMdzipMarkdown(resolved);
+        return tokenizeMdzipMarkdown(resolved, this.syntax);
       });
     }
-    return tokenizeMdzipMarkdown(value);
+    return tokenizeMdzipMarkdown(value, this.syntax);
   }
 
   /**
    * Renders a subset of tokens from {@link tokenizeMarkdown} through
-   * `transformHtml*` and sanitize — the back half of the pipeline documented
+   * `transformHtml*`, sanitize and `finishHtml*` — the back half of the pipeline documented
    * on {@link MdzipMarkdownRenderExtension}, starting from tokens instead of
    * a markdown string. Always sanitizes (unlike {@link renderMarkdown}, which
    * can skip its pipeline pass when the renderer already sanitized
@@ -451,7 +487,10 @@ export class MdzipRenderingService {
       value = chainRenderStage(value, (html) => applyMdzipBlockMarks(html), context.signal);
       contributions.push({ addAttr: [MDZIP_BLOCK_ATTRIBUTE] });
     }
-    return chainRenderStage(value, (html) => sanitizeMdzipHtml(html, contributions), context.signal);
+    return this.finish(
+      chainRenderStage(value, (html) => sanitizeMdzipHtml(html, contributions), context.signal),
+      context
+    );
   }
 }
 

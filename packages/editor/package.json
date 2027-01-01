@@ -40,6 +40,14 @@
       "types": "./dist/mermaid.d.ts",
       "import": "./dist/mermaid.js"
     },
+    "./math": {
+      "types": "./dist/math.d.ts",
+      "import": "./dist/math.js"
+    },
+    "./math-library": {
+      "types": "./dist/math-library.d.ts",
+      "import": "./dist/math-library.js"
+    },
     "./mdz-archive.worker.js": "./dist/mdz-archive.worker.js"
   },
   "files": [
@@ -50,7 +58,8 @@
     "generate:icons": "node scripts/generate-icons.mjs",
     "generate:library-info": "node scripts/generate-library-info.mjs",
     "prebuild": "npm run generate:icons && npm run generate:library-info",
-    "build": "tsc -p tsconfig.json && npm run build:worker",
+    "build": "tsc -p tsconfig.json && npm run build:worker && npm run build:math",
+    "build:math": "node scripts/build-math-library.mjs",
     "build:worker": "esbuild src/mdz-archive.worker.ts --bundle --outfile=dist/mdz-archive.worker.js --format=esm --platform=browser",
     "test": "npm run build && node --test tests/*.test.mjs && vitest run"
   },
@@ -88,6 +97,7 @@
     "@types/js-yaml": "^4.0.9",
     "esbuild": "^0.28.0",
     "jsdom": "^29.1.1",
+    "katex": "^0.18.10",
     "mermaid": "^12.2.0"
   }
 }

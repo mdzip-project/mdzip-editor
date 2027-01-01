@@ -29,6 +29,7 @@ What you get:
 - Footnotes (`[^1]`), collected in a section at the end.
 - Code highlighted with highlight.js for common languages (`<code class="hljs language-js">`). Include a highlight.js theme style sheet to color it.
 - ` ```mermaid ` blocks left as `<pre><code class="language-mermaid">`, for Mermaid (or another client-side renderer) to draw.
+- ` ```math ` blocks left as `<pre><code class="language-math">` in the same way and, with `math: true`, formulas in `$…$` and `$$…$$` as `<code class="language-math math-inline">` and `<pre><code class="language-math math-display">`.
 - Tables wrapped in `<div class="mdzip-table-scroll">`, so a wide table can scroll on its own.
 - An id on every heading (see below).
 - HTML sanitized with DOMPurify: no scripts, event handlers, `<style>`, inline styles, forms or embeds.
@@ -40,6 +41,7 @@ renderMdzipMarkdown(markdown, {
   resolveLink: (href) => href.replace(/\.md$/, '.html'), // relative Markdown links only
   externalLinks: 'new-tab',      // target="_blank" rel="noopener" on links to other sites
   headingIdPrefix: 'user-content-', // the editor's preview uses this, as GitHub does
+  math: true,                    // recognize $…$ and $$…$$ formulas, for KaTeX or the like to draw
   sanitize: false                // only for Markdown you trust
 });
 ```

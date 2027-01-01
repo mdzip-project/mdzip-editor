@@ -103,6 +103,48 @@ flowchart LR
   B -->|no| A
 ```
 
+## Math: $e^{i\pi} + 1 = 0$
+
+LaTeX formulas, drawn with KaTeX. In the outline, this heading shows its TeX.
+In text: the roots of $ax^2 + bx + c = 0$ are $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$, for $a, b, c \in \mathbb{R}$. *Emphasis around $a*b$ and $x_1$ works.*
+
+A `$$` block, on several lines and on one:
+
+$$
+\begin{aligned}
+\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0} \\
+\oint_{\partial S} \mathbf{B} \cdot d\boldsymbol{\ell} &= \mu_0 \iint_S \mathbf{J} \cdot d\mathbf{S}
+\end{aligned}
+$$
+
+$$\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6} \tag{1}$$
+
+A `math` code block:
+
+```math
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{-1}
+= \boxed{\frac{1}{ad - bc} \begin{pmatrix} d & -b \\ -c & a \end{pmatrix}}
+```
+
+One wider than the page scrolls by itself:
+
+$$1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23 + 24 + 25 + 26 + 27 + 28 + 29 + 30 + 31 + 32 + 33 + 34 + 35 = 630$$
+
+So does a wide one in text, ($\frac{\text{a fraction with words in it that go on and on, well past the edge of the page}}{\text{something shorter}}$), and the page doesn't.
+
+At any width of the preview, no line starts with the punctuation of a formula: ($a + b$), "$x_1$", $x^2 + y^2 = z^2$; $e^x$. A long one still breaks at its operators: ($a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12} + a_{13} + a_{14} + a_{15} + a_{16} + a_{17} + a_{18} = S$).
+
+Still text: it costs $5 and $10 (US$15), `$HOME`, $HOME/$USER, and \$x\$.
+
+Mistakes show their source and the reason: $\nope{x}$, and
+
+$$
+\frac{a}{b
+$$
+
+Copy this section as plain text or HTML: each formula is copied as its TeX,
+such as `$x_1$`.
+
 ## Links in SVG diagrams
 
 An SVG with links is shown inline, so its links can be clicked (an SVG image is

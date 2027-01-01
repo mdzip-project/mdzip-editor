@@ -759,7 +759,7 @@ Extensions compose over the default pipeline instead of replacing it:
 
 ```text
 markdown -> transformMarkdown* -> renderer -> transformHtml*
-         -> sanitize -> DOM insertion -> mount*
+         -> sanitize -> finishHtml* -> DOM insertion -> mount*
 ```
 
 ```ts
@@ -779,8 +779,12 @@ const mermaidExtension: MdzipMarkdownRenderExtension = {
 sanitization, so extensions cannot inject unsafe markup. The sanitizer strips
 data attributes and inline styles — use class or id markers to find
 placeholders again in `mount()`, and carry payloads out-of-band (for example
-a module-level map keyed by marker id). `mount()` runs against the live
-preview DOM and is privileged host code; handles returned from it are
+a module-level map keyed by marker id). `finishHtml` gets the sanitized HTML
+and its output is inserted as is: it's for replacing a marker with markup the
+document itself may not have, and it must sanitize what it inserts. The math
+extension uses it, with `syntax: { math: true }` to have the default renderer
+recognize `$…$`. `mount()` runs against the live
+preview DOM and is privileged host code, like `finishHtml`; handles returned from it are
 destroyed before the preview re-renders and when the view is destroyed.
 
 ### Entry Renderers
